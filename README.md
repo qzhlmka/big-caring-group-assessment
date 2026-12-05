@@ -1,5 +1,7 @@
 # AI/Automation Engineer assessment
 
+[![CI](https://github.com/qzhlmka/big-caring-group-assessment/actions/workflows/ci.yml/badge.svg)](https://github.com/qzhlmka/big-caring-group-assessment/actions/workflows/ci.yml)
+
 Both parts of the take-home, served as one site with a tab for each.
 
 | Tab | What it is | Project |
@@ -34,8 +36,35 @@ cd npra-monitor
 `portal/server.py` mounts the two projects side by side in one FastAPI process:
 
 - `/healthlink/`: the Angular build, with HealthLink's API at `/healthlink/api`
-- `/npra/`: the NPRA Monitor dashboard (read-only over `npra-monitor/data/npra.sqlite3`)
+- `/npra/`: the NPRA Monitor dashboard over `npra-monitor/data/npra.sqlite3`
 - `/`: the tab shell; each part loads in its own frame and keeps its state when you switch
 
 Each project still runs on its own as described in its README. The projects were
 developed as separate repositories and merged here with their history intact.
+
+## Tests and CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main`, on
+pull requests, and on demand from the Actions tab, on a clean machine:
+
+| Job | What it runs |
+|---|---|
+| Python tests (3.9) and (3.12) | NPRA monitor tests (29) and HealthLink API tests (22). 3.9 is the oldest version supported; it runs on `ubuntu-22.04` because `ubuntu-latest` no longer provides it. |
+| HealthLink frontend | Unit tests, then the production build with `--base-href /healthlink/`, as the combined site serves it. |
+
+The tests never call NPRA: extraction is exercised with a fake process, and the checks
+against real PDFs are skipped when the PDFs aren't present (they aren't committed).
+
+Run the same suites locally after `./run.sh` has set up the environment:
+
+```bash
+(cd npra-monitor && ../.venv/bin/python -m pytest -q)
+```
+
+```bash
+(cd healthlink/backend && ../../.venv/bin/python -m pytest -q)
+```
+
+```bash
+(cd healthlink/frontend && npx ng test --watch=false)
+```
