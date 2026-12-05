@@ -138,7 +138,7 @@ function setQuery(base, obj) {
 // ---------- starting a check ----------
 async function startCheck(btn) {
   const dca = btn.dataset.dca ? Number(btn.dataset.dca) : null;
-  if (dca && !confirm('Download this list again from NPRA and re-read it?\n\nUse this if the products look wrong. It takes about a minute, and the products shown for this list will be replaced with the new result.')) return;
+  if (dca && !confirm('Download this list again from NPRA and re-read it?\n\nUse this if the products look wrong. It takes about a minute; the products shown for this list will be replaced, and the list will need reviewing again.')) return;
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Starting…';
   try {
@@ -237,6 +237,10 @@ const views = {
         lede: `After each monthly meeting, Malaysia's drug regulator (NPRA) publishes a PDF listing the medicines and health products it approved. This tool collects every list since January 2025, turns them into a searchable table, and checks for new ones automatically.`,
         actions: '<button class="btn btn-primary" type="button" data-action="extract">Check for new lists now</button>' })}
       <div class="wrap page">
+      ${s.pending_reviews.length ? `<div class="banner review" role="status"><span class="dot" aria-hidden="true"></span>
+        <div><strong>${plural(s.pending_reviews.length, 'new list needs', 'new lists need')} a quick review</strong>
+          <p>A person checks each new list against its PDF before its products appear in search and the export.
+          ${s.pending_reviews.map((p) => `<a href="#/documents/${p.dca_no}">Review the ${esc(listName(p.dca_no, p.meeting_date))}</a>`).join(' · ')}</p></div></div>` : ''}
       <div class="banner ${s.health}" role="status"><span class="dot" aria-hidden="true"></span>
         <div><strong>${title}</strong><p>${esc(msg)}${last && s.health === 'attention' ? ` <a href="#/runs/${last.id}">See what happened</a>` : ''}</p></div></div>
 
@@ -314,12 +318,15 @@ const views = {
     const name = listName(d.dca_no, d.meeting_date);
     return `
       ${head({ icon: 'file', eyebrow: '<a href="#/documents">Monthly lists</a> /', title: esc(name),
-        lede: `Approved at NPRA's meeting on ${day(d.meeting_date)} · ${plural(d.row_count, 'product')} · reference ${ref(d.dca_no)}`,
+        lede: `Approved at NPRA's meeting on ${day(d.meeting_date)} · ${plural(d.row_count, 'product')} · reference ${ref(d.dca_no)} · ${reviewBadge(d.review_status)}`,
         actions: `${d.pdf_available ? `<a class="btn btn-primary" href="files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open the original PDF</a>` : ''}
           <a class="btn${d.pdf_available ? '' : ' btn-primary'}" href="${esc(d.url)}" target="_blank" rel="noopener">View on NPRA's website</a>
           <button class="btn" type="button" data-action="extract" data-dca="${d.dca_no}">Download again</button>` })}
       <div class="wrap page">
       ${d.status !== 'ok' ? `<div class="errbox"><strong>This list couldn't be read yet.</strong> ${esc(friendlyError(d.error))}</div>` : ''}
+      ${d.status === 'ok' && d.review_status === 'pending' ? reviewPanel(d) : ''}
+      ${d.review_status === 'rejected' ? `<div class="errbox"><strong>Rejected on ${esc(when(d.reviewed_at))}.</strong> ${esc(d.review_note || '')} Its products are left out of search and the export. Fix the cause, then use "Download again" to collect and review it again.</div>` : ''}
+      ${d.review_status === 'approved' && d.reviewed_at ? `<p class="reviewed">Approved ${esc(when(d.reviewed_at).replace(/^(Today|Yesterday)/, (m) => m.toLowerCase()))}${d.review_note ? ` · "${esc(d.review_note)}"` : ''}</p>` : ''}
       <div class="grid2">
         <div class="card"><div class="bars"><h2>What's in this list</h2>${bars(d.by_status, 'status', typeLabel, (v) => TYPE_HELP[v] || '')}</div></div>
         <div class="card"><div class="bars"><h2>Top categories</h2>${bars(d.by_category.slice(0, 6), 'category', categoryLabel)}
@@ -337,8 +344,11 @@ const views = {
   },
 
   async approvals() {
-    return `${head({ icon: 'pill', eyebrow: 'All monthly lists', title: 'Products', lede: 'Every product approval from every list. Search by product name, company or registration number (it starts with MAL).' })}
-      <div class="wrap page"><div id="explorer"></div></div>`;
+    const pending = (listIndex || []).filter((d) => d.status === 'ok' && d.review_status !== 'approved');
+    return `${head({ icon: 'pill', eyebrow: 'All approved monthly lists', title: 'Products', lede: 'Every product from every reviewed list. Search by product name, company or registration number (it starts with MAL).' })}
+      <div class="wrap page">
+      ${pending.length ? `<p class="notice">${plural(pending.length, 'list is', 'lists are')} not included yet because ${pending.length === 1 ? 'it is' : 'they are'} waiting for review or rejected: ${pending.map((d) => `<a href="#/documents/${d.dca_no}">${esc(listName(d.dca_no, d.meeting_date))}</a>`).join(', ')}.</p>` : ''}
+      <div id="explorer"></div></div>`;
   },
 
   async logs() {
@@ -371,7 +381,67 @@ function listsTable(docs, { bars: withBars = false } = {}) {
       <td class="nw"><a href="#/documents/${d.dca_no}">${esc(listName(d.dca_no, d.meeting_date))}</a> ${ref(d.dca_no)}</td>
       <td class="nw">${day(d.meeting_date)}</td>
       <td class="nw">${num(d.row_count)}${withBars ? `<span class="inbar" style="width:${Math.round((d.row_count || 0) / max * 90)}px"></span>` : ''}</td>
-      <td>${d.status === 'ok' ? '<span class="badge b-ok">Collected</span>' : `<span class="badge b-bad">Couldn't read</span><div class="err-line">${esc(friendlyError(d.error))}</div>`}</td></tr>`).join('')}</tbody></table></div>`;
+      <td>${d.status !== 'ok' ? `<span class="badge b-bad">Couldn't read</span><div class="err-line">${esc(friendlyError(d.error))}</div>`
+        : reviewBadge(d.review_status)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+function reviewBadge(st) {
+  if (st === 'pending') return '<span class="badge b-warn">Needs review</span>';
+  if (st === 'rejected') return '<span class="badge b-bad">Rejected</span>';
+  return '<span class="badge b-ok">Approved</span>';
+}
+
+/** The review step for a newly collected list: warning signs, a sample to check
+    against the PDF, and the decision. */
+function reviewPanel(d) {
+  const pdf = (page) => (d.pdf_available ? `<a href="files/${d.dca_no}.pdf#page=${page}" target="_blank" rel="noopener">page ${page}</a>` : `page ${page}`);
+  return `<section class="review-panel" aria-labelledby="review-h">
+    <h2 id="review-h">Review this list before it's used</h2>
+    <p class="lead">Its products won't appear in search or the export until someone approves it. Open the PDF next to this page and check that the products below match.</p>
+    ${d.review_flags.length
+      ? `<h3>Look closely at</h3><ul class="flags">${d.review_flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`
+      : '<p class="ok-line">No warning signs were found, so a quick spot check is enough.</p>'}
+    <h3>Check these against the PDF</h3>
+    <div class="tw"><table>
+      <thead><tr><th></th><th>Product</th><th>Registration no.</th><th>Type</th><th>Valid until</th><th>In the PDF</th></tr></thead>
+      <tbody>${(d.review_sample || []).map((r) => `<tr>
+        <td class="nw"><span class="badge ${r.why.startsWith('Unusual') ? 'b-warn' : 'b-mute'}">${esc(r.why)}</span></td>
+        <td><strong>${esc(r.product_name)}</strong><div class="raw">${esc(r.holder)}</div></td>
+        <td class="nw mono">${esc(r.reg_no)}</td><td>${esc(typeLabel(r.status))}</td>
+        <td class="nw">${r.expiry_date ? day(r.expiry_date) : '<span class="raw">unreadable</span>'}</td>
+        <td class="nw">Item ${r.row_no}, ${pdf(r.page)}</td></tr>`).join('')}</tbody></table></div>
+    <form class="decide" data-dca="${d.dca_no}">
+      <label for="review-note">Note <span class="raw">(required if you reject it)</span></label>
+      <textarea id="review-note" name="note" rows="2" placeholder="e.g. Checked 6 products on pages 1, 11 and 32; all match."></textarea>
+      <div class="decide-actions">
+        <button class="btn btn-primary" type="button" data-review="approved">Approve: the products match the PDF</button>
+        <button class="btn btn-danger" type="button" data-review="rejected">Reject: something doesn't match</button>
+      </div>
+    </form>
+  </section>`;
+}
+
+async function submitReview(btn) {
+  const form = btn.closest('form.decide');
+  const decision = btn.dataset.review;
+  const note = form.querySelector('textarea').value.trim();
+  if (decision === 'rejected' && !note) { toast('Please add a note saying what didn\'t match.', 'error'); form.querySelector('textarea').focus(); return; }
+  form.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  try {
+    const r = await fetch(`api/documents/${form.dataset.dca}/review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'npra-dashboard' },
+      body: JSON.stringify({ decision, note }),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || `${r.status} ${r.statusText}`);
+    toast(decision === 'approved' ? 'Approved. Its products are now in search and the export.' : 'Rejected. It stays out of search until it is downloaded again and re-checked.');
+    listIndex = null; facetsCache = null;
+    render();
+  } catch (e) {
+    toast(e.message, 'error');
+    form.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+  }
 }
 
 // ---------- product search (Products page, and inside a list) ----------
@@ -509,6 +579,8 @@ async function render() {
 main.addEventListener('click', (e) => {
   const ex = e.target.closest('[data-action="extract"]');
   if (ex) { if (!ex.disabled) startCheck(ex); return; }
+  const rv = e.target.closest('[data-review]');
+  if (rv) { if (!rv.disabled) submitReview(rv); return; }
   const tr = e.target.closest('tr[data-href]');
   if (tr && !e.target.closest('a')) location.hash = tr.dataset.href;
 });

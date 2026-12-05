@@ -7,6 +7,7 @@ separate process, exactly like the daily job, and the dashboard follows it.
 """
 from __future__ import annotations
 
+import json
 import plistlib
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import db as dbmod
 from ..config import DATA_DIR, DB_PATH, SOURCE_URL
+from ..review import review_sample
 from .runner import STALE_AFTER, ExtractionError, ExtractionRunner
 
 STATIC = Path(__file__).parent / "static"
@@ -108,6 +110,10 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
         last_run = runs_with_status(q("SELECT * FROM runs ORDER BY id DESC LIMIT 1"))
         latest_doc = q("""SELECT dca_no, meeting_date, row_count, processed_at FROM documents
                           WHERE status='ok' ORDER BY dca_no DESC LIMIT 1""")
+        pending = q("""SELECT dca_no, meeting_date, row_count, review_flags FROM documents
+                       WHERE status = 'ok' AND review_status = 'pending' ORDER BY dca_no""")
+        for p in pending:
+            p["review_flags"] = json.loads(p["review_flags"] or "[]")
         problems = q("""SELECT l.run_id, l.ts, l.level, l.message FROM run_logs l
                         WHERE l.level IN ('WARNING', 'ERROR', 'CRITICAL')
                         ORDER BY l.id DESC LIMIT 5""")
@@ -124,6 +130,7 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
             health = "healthy"
         return {"totals": totals, "last_run": last, "latest_document": latest_doc[0] if latest_doc else None,
                 "recent_problems": problems, "health": health, "schedule": _schedule(plist_path, current),
+                "pending_reviews": pending,
                 "source_url": SOURCE_URL, "now": current.isoformat(timespec="seconds")}
 
     # ---- runs ---------------------------------------------------------------
@@ -148,9 +155,12 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
     # ---- documents ----------------------------------------------------------
     @app.get("/api/documents")
     def documents():
-        return q("""SELECT dca_no, label, url, meeting_date, row_count, status, error, processed_at,
-                           run_id, substr(sha256, 1, 12) AS sha_short
+        rows = q("""SELECT dca_no, label, url, meeting_date, row_count, status, error, processed_at,
+                           run_id, substr(sha256, 1, 12) AS sha_short, review_status, review_flags
                     FROM documents ORDER BY dca_no DESC""")
+        for r in rows:
+            r["review_flags"] = json.loads(r["review_flags"] or "[]")
+        return rows
 
     @app.get("/api/documents/{dca_no}")
     def document_detail(dca_no: int):
@@ -164,7 +174,41 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
         d["by_category"] = q("""SELECT category, COUNT(*) AS n FROM approvals WHERE dca_no = ?
                                 GROUP BY category ORDER BY n DESC""", dca_no)
         d["pages"] = q("SELECT MAX(page) AS pages FROM approvals WHERE dca_no = ?", dca_no)[0]["pages"]
+        d["review_flags"] = json.loads(d.get("review_flags") or "[]")
+        if d.get("review_status") == "pending":
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)
+            try:
+                d["review_sample"] = review_sample(conn, dca_no)
+            finally:
+                conn.close()
         return d
+
+    @app.post("/api/documents/{dca_no}/review")
+    def review_document(dca_no: int, decision: str = Body(..., embed=True), note: str = Body("", embed=True),
+                        x_requested_with: Optional[str] = Header(None)):
+        """A person's decision on a newly collected list. Approved lists appear in
+        product search and the CSV export; rejected ones stay out until downloaded again."""
+        if x_requested_with != "npra-dashboard":
+            raise HTTPException(403, "Missing X-Requested-With: npra-dashboard header.")
+        if decision not in ("approved", "rejected"):
+            raise HTTPException(422, "Decision must be 'approved' or 'rejected'.")
+        note = (note or "").strip()[:500]
+        if decision == "rejected" and not note:
+            raise HTTPException(422, "Please say what was wrong, so whoever fixes it knows where to look.")
+        if not q("SELECT 1 FROM documents WHERE dca_no = ?", dca_no):
+            raise HTTPException(404, "List not found")
+        conn = dbmod.connect(db_path)
+        try:
+            if not dbmod.set_review(conn, dca_no, decision, note):
+                raise HTTPException(409, "This list isn't waiting for review.")
+        finally:
+            conn.close()
+        # The CSV export only contains approved lists, so refresh it now; otherwise
+        # an approved list would stay missing from it until the next new list.
+        from argparse import Namespace
+        from ..cli import cmd_export
+        cmd_export(Namespace(db=db_path, out=data_dir / "approvals.csv"))
+        return document_detail(dca_no)
 
     @app.get("/files/{dca_no}.pdf")
     def pdf(dca_no: int):
@@ -182,6 +226,9 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
                   status: Optional[str] = None, category: Optional[str] = None,
                   page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
         where, params = [], []
+        if not dca:
+            # Search covers reviewed lists only; a pending list is still visible on its own page.
+            where.append("dca_no IN (SELECT dca_no FROM documents WHERE review_status = 'approved')")
         if q_:
             like = f"%{q_.strip()}%"
             where.append("(reg_no LIKE ? OR product_name LIKE ? OR holder LIKE ? OR manufacturer LIKE ?)")

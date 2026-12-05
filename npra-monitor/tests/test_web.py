@@ -31,6 +31,7 @@ def setup(tmp_path):
     conn.commit()
     db.save_document(conn, dca_no=426, label="DCA426", url="https://example/426.pdf", sha256="ab" * 32,
                      pdf_path="pdfs/DCA426.pdf", result=ParseResult("2026-11-05", _rows(3)), run_id=run_id)
+    db.set_review(conn, 426, "approved", "")  # reviewed, so it appears in search
     db.mark_failed(conn, dca_no=427, label="DCA427", url="https://example/427.pdf",
                    error="missing row numbers: [4]", run_id=run_id)
     conn.execute("INSERT INTO run_logs (run_id, ts, level, logger, message) VALUES (?, ?, 'ERROR', 'npra', ?)",

@@ -145,7 +145,8 @@ class ExtractionRunner:
         rows = self._query("SELECT new_docs FROM runs WHERE id = ?", run_id)
         if rows and rows[0]["new_docs"]:
             try:
-                self._spawn([sys.executable, "-m", "npra", "--db", str(self.db_path), "export"],
+                self._spawn([sys.executable, "-m", "npra", "--db", str(self.db_path), "export",
+                             "--out", str(self.data_dir / "approvals.csv")],
                             self.data_dir / "monitor.log").wait()
             except Exception:
                 pass

@@ -75,10 +75,14 @@ def _run(args: argparse.Namespace, conn, run_id: int) -> int:
                     raise ValueError("; ".join(errors))
                 for w in result.warnings:
                     log.warning("DCA%s: %s", link.dca_no, w)
+                from .review import warning_signs
+                flags = warning_signs(conn, link.dca_no, result)
                 n = db.save_document(conn, dca_no=link.dca_no, label=link.label,
                                      url=link.url, sha256=sha,
                                      pdf_path=str(pdf_path.relative_to(DATA_DIR)),
-                                     result=result, run_id=run_id)
+                                     result=result, run_id=run_id, flags=flags)
+                for f in flags:
+                    log.warning("DCA%s needs a closer look: %s", link.dca_no, f)
                 new_docs += 1
                 rows_inserted += n
                 log.info("DCA%s (%s): %d rows stored", link.dca_no, result.meeting_date, n)
@@ -119,8 +123,11 @@ def cmd_reparse(args: argparse.Namespace) -> int:
             failures += 1
             log.error("DCA%s: %s (stored rows left unchanged)", d["dca_no"], "; ".join(errors))
             continue
+        # A parser change means the output must be re-checked: back to pending review.
+        from .review import warning_signs
         n = db.save_document(conn, dca_no=d["dca_no"], label=d["label"], url=d["url"],
-                             sha256=d["sha256"], pdf_path=d["pdf_path"], result=result)
+                             sha256=d["sha256"], pdf_path=d["pdf_path"], result=result,
+                             flags=warning_signs(conn, d["dca_no"], result))
         log.info("DCA%s: %d rows re-parsed", d["dca_no"], n)
     return 1 if failures else 0
 
@@ -193,6 +200,7 @@ def cmd_export(args: argparse.Namespace) -> int:
                   a.manufacturer, a.status, a.status_raw, a.category,
                   a.register_date, a.expiry_date
            FROM approvals a JOIN documents d USING (dca_no)
+           WHERE d.review_status = 'approved'
            ORDER BY a.dca_no, a.row_no""")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     with args.out.open("w", newline="", encoding="utf-8") as f:

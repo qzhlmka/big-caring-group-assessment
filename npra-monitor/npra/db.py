@@ -9,7 +9,8 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Set
+import json
+from typing import List, Optional, Set
 
 from .parser import ParseResult
 
@@ -104,7 +105,10 @@ def connect(path: Path) -> sqlite3.Connection:
 # Columns added after the first release; SQLite has no ADD COLUMN IF NOT EXISTS.
 _LATER_COLUMNS = {
     "runs": [("error", "TEXT")],
-    "documents": [("run_id", "INTEGER")],  # run that last stored or failed it
+    "documents": [("run_id", "INTEGER"),  # run that last stored or failed it
+                  # Human review of each stored list: pending -> approved / rejected.
+                  ("review_status", "TEXT"), ("review_flags", "TEXT"),
+                  ("review_note", "TEXT"), ("reviewed_at", "TEXT")],
 }
 
 
@@ -114,6 +118,11 @@ def _add_missing_columns(conn: sqlite3.Connection) -> None:
         for name, decl in cols:
             if name not in have:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+    # Lists stored before the review step existed were checked while the tool was
+    # built; mark them approved so they stay visible.
+    conn.execute("""UPDATE documents SET review_status = 'approved',
+                      review_note = 'Collected before the review step was added.'
+                    WHERE review_status IS NULL AND status = 'ok'""")
     conn.commit()
 
 
@@ -123,22 +132,26 @@ def done_dca_numbers(conn: sqlite3.Connection) -> Set[int]:
 
 def save_document(conn: sqlite3.Connection, *, dca_no: int, label: str, url: str,
                   sha256: str, pdf_path: str, result: ParseResult,
-                  run_id: Optional[int] = None) -> int:
+                  run_id: Optional[int] = None, flags: Optional[List[str]] = None) -> int:
+    """Store a parsed list. It starts as pending review: see npra/review.py."""
     """Replace this document's rows atomically. Re-running is a no-op in effect."""
     with conn:
         conn.execute("DELETE FROM approvals WHERE dca_no = ?", (dca_no,))
         conn.execute(
             """INSERT INTO documents (dca_no, label, url, meeting_date, sha256, pdf_path,
-                                      row_count, status, error, processed_at, run_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'ok', NULL, ?, ?)
+                                      row_count, status, error, processed_at, run_id,
+                                      review_status, review_flags, review_note, reviewed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'ok', NULL, ?, ?, 'pending', ?, NULL, NULL)
                ON CONFLICT(dca_no) DO UPDATE SET
                  label=excluded.label, url=excluded.url, meeting_date=excluded.meeting_date,
                  sha256=excluded.sha256, pdf_path=excluded.pdf_path,
                  row_count=excluded.row_count, status='ok', error=NULL,
                  processed_at=excluded.processed_at,
-                 run_id=COALESCE(excluded.run_id, documents.run_id)""",
+                 run_id=COALESCE(excluded.run_id, documents.run_id),
+                 review_status='pending', review_flags=excluded.review_flags,
+                 review_note=NULL, reviewed_at=NULL""",
             (dca_no, label, url, result.meeting_date, sha256, pdf_path, len(result.rows), now(),
-             run_id),
+             run_id, json.dumps(flags or [])),
         )
         conn.executemany(
             """INSERT INTO approvals (dca_no, row_no, reg_no, product_name, holder, manufacturer,
@@ -152,6 +165,16 @@ def save_document(conn: sqlite3.Connection, *, dca_no: int, label: str, url: str
              for r in result.rows],
         )
     return len(result.rows)
+
+
+def set_review(conn: sqlite3.Connection, dca_no: int, decision: str, note: str) -> bool:
+    """Record a person's decision on a pending list. False if it wasn't pending."""
+    with conn:
+        cur = conn.execute(
+            """UPDATE documents SET review_status = ?, review_note = ?, reviewed_at = ?
+               WHERE dca_no = ? AND review_status = 'pending'""",
+            (decision, note or None, now(), dca_no))
+    return cur.rowcount == 1
 
 
 def mark_failed(conn: sqlite3.Connection, *, dca_no: int, label: str, url: str,

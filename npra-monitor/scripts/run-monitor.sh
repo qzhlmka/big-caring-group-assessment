@@ -36,7 +36,7 @@ notify() {  # title, message
   if [ "${new_docs:-0}" != "0" ]; then
     "$PY" -m npra export
     "$PY" -m npra snapshot
-    notify "New NPRA approvals" "$dca_list: $rows rows stored."
+    notify "New NPRA list to review" "$dca_list: $rows products waiting for review in the dashboard."
   fi
 
   if [ "$run_status" != "0" ]; then

@@ -70,6 +70,26 @@ Each run's log lines are saved in the `run_logs` table. A crash closes the run w
 its error and full traceback, so it shows on the dashboard instead of only in a
 terminal. Runs from before this was added kept counts only.
 
+### Human review of new lists
+
+Every list a check collects starts as **Needs review**. Until a person approves it,
+its products stay out of product search and the CSV export, though they're visible on
+the list's own page so it can be checked. The review screen shows:
+
+- **Warning signs**, worked out in [`npra/review.py`](npra/review.py): a product count
+  far outside the usual range, approval types or categories it hasn't seen before,
+  dates it couldn't read, problems noted while reading the tables, or a missing
+  meeting date. If there are none, it says so.
+- **A sample to check against the PDF:** anything unusual first, then the first,
+  middle and last products, each with a link to its page in the stored PDF.
+- **Approve or Reject.** Rejecting requires a note saying what didn't match, and a
+  rejected list stays out until it is downloaded again and re-reviewed.
+
+*Download again* and `npra reparse` both send a list back to review, because new
+parsing output has to be checked again. Lists collected before this step existed
+were marked approved, since they were checked while the tool was built. The daily
+job's notification now says a new list is waiting for review.
+
 ### Scheduling
 
 NPRA has no feed or webhook and publishes roughly monthly with no fixed date, so
