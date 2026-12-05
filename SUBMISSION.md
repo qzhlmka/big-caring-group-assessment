@@ -14,16 +14,7 @@
 
 ## Reflection
 
-I used Claude Code for almost all of the building and much of the testing for both parts; my role was deciding what to build and checking what it produced.
-What worked relying on AI: scaffolding both apps, the scraper and parser, tests and CI, and its own checks against real data, e.g. finding that NPRA registration numbers repeat, so the obvious unique key would have silently dropped records.
-Its browser checks also caught bugs I'd have missed, like a slot conflict silently switching the patient's chosen time, and file paths from my machine about to go into a public repo.
-What I double-checked myself: clicking through the doctor view, I noticed every doctor had the same patients, because the AI-generated demo data had copied one queue to all five; it's now per specialty.
-I questioned the first draft of this reflection, which presented checking the AI had done as my own, and had it rewritten to match what happened.
-When a CI run went red, I had the cause confirmed (GitHub's default runner no longer ships Python 3.9) before accepting the fix.
-Why: AI output fails quietly where it looks plausible, in data and demo content, and tests written from the same assumptions share its mistakes; one AI-written test was itself wrong.
-The scope calls were mine: the doctor view, on-demand checks, the two human-review steps, one site with tabs, and a plain-language Part 2 for non-technical readers.
-I chose to run the daily schedule locally for now, after a cloud version was tested, and listed cloud hosting as a limitation.
-Where I'd trust it least is acting unsupervised, so both parts now stop for a person: each new NPRA list waits for approval, and red-flag bookings wait for a nurse.
+Relying on AI worked well for the building: Claude Code wrote most of both parts, from the Angular and FastAPI booking app to the Playwright scraper, PDF parser, tests and CI, and its testing on real NPRA PDFs and in a browser caught bugs I'd have missed, such as repeated registration numbers that would have been dropped and a booking form that changed a patient's chosen time. I double-checked work that only looked finished: I spotted that every doctor had the same patients because the AI's demo data had copied one queue to all five, I confirmed why a CI run failed before accepting the fix, and I pushed back on a draft of this reflection that credited me with the AI's checking. I also made both parts stop for a person (each new NPRA list needs approval against its PDF, and red-flag bookings wait for a nurse), because AI output fails quietly where it looks plausible and tests built on the same assumptions share its mistakes.
 
 ## MyHealthAdvisor feedback
 
