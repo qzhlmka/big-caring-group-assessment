@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import {
-  AssistantReply, Availability, BookingRequest, Consultation, Doctor, DoctorConsultation, Patient,
+  AssistantReply, Availability, BookingRequest, Consultation, Doctor, DoctorConsultation, NurseQueue, Patient,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -31,6 +31,11 @@ export class ApiService {
 
   doctorConsultations(doctorId: string): Observable<DoctorConsultation[]> {
     return this.http.get<DoctorConsultation[]>(`${this.base}/doctors/${encodeURIComponent(doctorId)}/consultations`);
+  }
+
+  /** Bookings held by red-flag triage for every doctor (demo: no nurse sign-in). */
+  nurseQueue(): Observable<NurseQueue> {
+    return this.http.get<NurseQueue>(`${this.base}/nurse/queue`);
   }
 
   /** A nurse's decision on a booking held by red-flag triage (demo: no clinician sign-in). */

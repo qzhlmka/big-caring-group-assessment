@@ -36,8 +36,8 @@
         <header class="panel-head">
           <hl-icon name="alert" [size]="20" class="head-icon" />
           <div>
-            <h2 id="review-h">Needs review first</h2>
-            <p>Bookings held because the reason mentions a red-flag symptom.</p>
+            <h2 id="review-h">Waiting for nurse review</h2>
+            <p>Held because the reason mentions a red-flag symptom. A triage nurse decides before they're confirmed.</p>
           </div>
         </header>
         <ul class="list">
@@ -47,7 +47,7 @@
                       [attr.aria-pressed]="selected()?.id === c.id" (click)="select(c)">
                 <span class="q-time">{{ time(c.scheduled_at) }}<small>{{ when(c.scheduled_at).split(',')[0] }}</small></span>
                 <span class="q-body">
-                  <span class="q-top"><strong>{{ c.patient.name }}</strong><span class="badge badge-needs-review">Review</span></span>
+                  <span class="q-top"><strong>{{ c.patient.name }}</strong><span class="badge badge-needs-review">With nurse</span></span>
                   <span class="q-flags">{{ c.triage?.flags?.join(' · ') }}</span>
                   <span class="q-reason">{{ c.reason }}</span>
                 </span>
@@ -163,25 +163,20 @@
           <div class="triage">
             <h3>Held by red-flag triage</h3>
             <p>The reason mentions <strong>{{ t.flags.join(', ') }}</strong>. The patient was shown emergency
-              guidance (call 999) and the booking is not confirmed until someone reviews it.</p>
+              guidance (call 999), and a triage nurse is reviewing the booking. It isn't confirmed until they
+              clear it; if they refer the patient to emergency care, it's cancelled.</p>
             @if (t.ai_flags.length) {
               <p class="ai-note"><strong>Raised by the AI check:</strong> {{ t.ai_flags.join(', ') }}.
                 @if (t.ai_why) { {{ t.ai_why }} }
                 The keyword check didn't match these words, so read the reason above yourself before deciding.</p>
             }
-            <label for="review-note">Review note (optional)</label>
-            <textarea id="review-note" rows="2" placeholder="e.g. Called patient; pain is mild and known, stable."
-                      [value]="reviewNote()" (input)="reviewNote.set($any($event.target).value)"></textarea>
-            <div class="triage-actions">
-              <button class="btn btn-primary" type="button" [disabled]="reviewing()" (click)="review(c, 'cleared')">Clear for online consultation</button>
-              <button class="btn btn-danger" type="button" [disabled]="reviewing()" (click)="review(c, 'redirected')">Refer to emergency care</button>
-            </div>
-            <p class="mock-note"><hl-icon name="info" [size]="13" />Demo: in a real clinic this is a nurse's decision, made after contacting the patient.</p>
+            <p class="mock-note"><hl-icon name="info" [size]="13" />Demo: switch to
+              <a routerLink="/nurse">Nurse view</a> to review it.</p>
           </div>
         } @else {
           <p class="triage-done">
             <strong>Triage:</strong> flagged for {{ t.flags.join(', ') }};
-            {{ t.review === 'cleared' ? 'cleared for online consultation' : 'referred to emergency care' }}{{ t.note ? ' (' + t.note + ')' : '' }}.
+            {{ t.review === 'cleared' ? 'cleared by the triage nurse' : 'referred to emergency care by the triage nurse' }}{{ t.note ? ' (' + t.note + ')' : '' }}.
           </p>
         }
       }

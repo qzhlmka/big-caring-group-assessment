@@ -62,6 +62,12 @@ export interface DoctorConsultation extends Consultation {
   patient: PatientSummary;
 }
 
+/** The triage nurse's queue: held bookings for every doctor, and the latest decisions. */
+export interface NurseQueue {
+  held: DoctorConsultation[];
+  reviewed: DoctorConsultation[];
+}
+
 /** A booking the assistant proposes; it isn't booked until the patient confirms. */
 export interface AssistantProposal {
   doctor: { id: string; name: string; specialty: string };

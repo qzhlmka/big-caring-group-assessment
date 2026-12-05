@@ -73,8 +73,8 @@ import { Icon } from '../ui/icon';
             <span>When a booking is made, Claude reads the reason for emergency signs the keyword list misses.</span>
             <span class="steps">Patient view → <em>Book Consultation</em> with any doctor → under Reason for visit,
               press <em>Use the AI test example</em> (“{{ triageExample }}”) → book. It's held with
-              <em>Call 999</em> advice. Then Doctor view → the booking shows
-              <em>Raised by the AI check</em> with Claude's reason.</span>
+              <em>Call 999</em> advice. Then Nurse view → the booking is in the review queue with
+              <em>Raised by the AI check</em> and Claude's reason; clear it or refer the patient.</span>
           </li>
         </ol>
       </section>
@@ -122,7 +122,7 @@ export class AiSettings {
   protected async tryAssistant(): Promise<void> {
     this.returnFocusTo = null; // focus moves into the chat instead
     this.close();
-    if (this.router.url.startsWith('/doctor')) await this.router.navigateByUrl('/');
+    if (this.router.url.startsWith('/doctor') || this.router.url.startsWith('/nurse')) await this.router.navigateByUrl('/');
     this.ai.openAssistant.set(true);
   }
 

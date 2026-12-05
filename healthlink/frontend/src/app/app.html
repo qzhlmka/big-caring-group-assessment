@@ -2,16 +2,20 @@
 
 <header class="topbar">
   <div class="wrap bar">
-    <a class="brand" [routerLink]="isDoctorView() ? '/doctor' : '/'" aria-label="HealthLink home">
+    <a class="brand" [routerLink]="view() === 'patient' ? '/' : '/' + view()" aria-label="HealthLink home">
       <hl-icon name="logo" [size]="26" [stroke]="2" />
       <span>HealthLink</span>
-      @if (isDoctorView()) { <span class="brand-tag">for Doctors</span> }
+      @if (view() === 'doctor') { <span class="brand-tag">for Doctors</span> }
+      @if (view() === 'nurse') { <span class="brand-tag">for Nurses</span> }
     </a>
 
     <nav aria-label="Primary">
-      @if (isDoctorView()) {
+      @if (view() === 'doctor') {
         <a class="nav-link" routerLink="/doctor" routerLinkActive="active" ariaCurrentWhenActive="page">
           <hl-icon name="calendar" [size]="16" />Consultations</a>
+      } @else if (view() === 'nurse') {
+        <a class="nav-link" routerLink="/nurse" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <hl-icon name="alert" [size]="16" />Review queue</a>
       } @else {
         <a class="nav-link" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
            ariaCurrentWhenActive="page"><hl-icon name="home" [size]="16" />Home</a>
@@ -23,16 +27,17 @@
       <span class="ai-dot" [class.on]="ai.hasKey()" aria-hidden="true"></span>AI settings
     </button>
 
-    <!-- Demo-only switch: the real product would be two apps with separate sign-in. -->
+    <!-- Demo-only switch: the real product would be separate apps (patient, doctor, nurse) with their own sign-in. -->
     <div class="view-switch" role="group" aria-label="Demo view">
       <span class="view-label">Demo view</span>
-      <a routerLink="/" [class.on]="!isDoctorView()" [attr.aria-current]="!isDoctorView() ? 'true' : null">Patient</a>
-      <a routerLink="/doctor" [class.on]="isDoctorView()" [attr.aria-current]="isDoctorView() ? 'true' : null">Doctor</a>
+      <a routerLink="/" [class.on]="view() === 'patient'" [attr.aria-current]="view() === 'patient' ? 'true' : null">Patient</a>
+      <a routerLink="/doctor" [class.on]="view() === 'doctor'" [attr.aria-current]="view() === 'doctor' ? 'true' : null">Doctor</a>
+      <a routerLink="/nurse" [class.on]="view() === 'nurse'" [attr.aria-current]="view() === 'nurse' ? 'true' : null">Nurse</a>
     </div>
 
     @if (user(); as u) {
       <div class="user">
-        <span class="user-avatar" [class.doc]="isDoctorView()" aria-hidden="true">{{ u.initials }}</span>
+        <span class="user-avatar" [class.doc]="isDoctorView()" [class.nurse]="view() === 'nurse'" aria-hidden="true">{{ u.initials }}</span>
         <span class="user-text"><strong>{{ u.name }}</strong><small>{{ u.role }}</small></span>
       </div>
     }

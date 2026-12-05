@@ -177,6 +177,23 @@ def create_app(data_path: Path = DATA_PATH, now=utcnow, ai_check: Optional[AiChe
             rows.append(out)
         return order(rows)
 
+    @app.get("/api/nurse/queue")
+    def nurse_queue():
+        """Triage nurse's view: bookings held by red-flag triage for every
+        doctor, soonest appointment first (it needs deciding before then),
+        plus the last decisions made. (Demo: a real system would require a
+        nurse to be signed in.)"""
+        held, reviewed = [], []
+        for c in store.all_consultations():
+            if not c.get("review"):
+                continue
+            out = consultation_out(c)
+            out["patient"] = PATIENTS.get(c["patient_id"], {"id": c["patient_id"], "name": "Unknown"})
+            (held if out["status"] == "needs_review" else reviewed).append(out)
+        held.sort(key=lambda r: r["scheduled_at"])
+        reviewed.sort(key=lambda r: r["triage"]["reviewed_at"] or "", reverse=True)
+        return {"held": held, "reviewed": reviewed[:10]}
+
     def order(rows: list) -> list:
         """Held for review first, then upcoming (soonest first), then past and
         referred-elsewhere (most recent first)."""

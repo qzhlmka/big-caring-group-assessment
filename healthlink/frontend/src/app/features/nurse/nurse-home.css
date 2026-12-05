@@ -1,0 +1,9 @@
+/* Nurse review queue; list, detail and triage styles come from doctor-home.css. */
+.nurse-hero .hero-icon { color: #8a5a00; background: #fff7e6; }
+.urgent { color: var(--danger); }
+.soon-warn { color: var(--danger); font-weight: 600; font-size: 12px; }
+.badge-ai { background: #fff; color: #8a5a00; border: 1px dashed #d9b866; }
+.sub { font-weight: 400; font-size: 12px; color: var(--muted); }
+.state hl-icon { vertical-align: -3px; color: var(--ok); }
+.checklist { margin: 4px 0 0; padding-inline-start: 18px; display: grid; gap: 2px; font-size: 13px; color: var(--ink-2); }
+.decision { padding: 10px 12px; border-radius: var(--radius-sm); background: #fff; font-size: 13px; color: var(--ink-2); }

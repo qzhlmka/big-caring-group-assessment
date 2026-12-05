@@ -26,10 +26,14 @@ export class App implements OnInit {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map((e) => e.urlAfterRedirects)),
     { initialValue: this.router.url },
   );
-  protected readonly isDoctorView = computed(() => this.url().startsWith('/doctor'));
+  /** Which demo view is showing: the patient app, the doctor workspace or the triage nurse's queue. */
+  protected readonly view = computed<'patient' | 'doctor' | 'nurse'>(() =>
+    this.url().startsWith('/doctor') ? 'doctor' : this.url().startsWith('/nurse') ? 'nurse' : 'patient');
+  protected readonly isDoctorView = computed(() => this.view() === 'doctor');
 
   /** Who the header shows as signed in, depending on the view. */
   protected readonly user = computed(() => {
+    if (this.view() === 'nurse') return { initials: 'KR', name: 'Nurse Kavitha', role: 'Triage nurse' };
     if (this.isDoctorView()) {
       const s = this.store.doctors();
       const d = s.status === 'ready' ? s.data.find((x) => x.id === this.store.actingDoctorId()) : undefined;
