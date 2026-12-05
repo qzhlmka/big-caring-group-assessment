@@ -8,11 +8,14 @@ separate process, exactly like the daily job, and the dashboard follows it.
 from __future__ import annotations
 
 import json
+import os
 import plistlib
+import re
 import sqlite3
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -25,6 +28,20 @@ from .runner import STALE_AFTER, ExtractionError, ExtractionRunner
 
 STATIC = Path(__file__).parent / "static"
 LAUNCHD_PLIST = Path.home() / "Library/LaunchAgents/local.npra-monitor.plist"
+WINDOWS_TASK = "NPRA Monitor"  # scripts/schedule.ps1
+
+
+def read_windows_task(name: str = WINDOWS_TASK) -> Optional[str]:
+    """The Task Scheduler job's XML definition, or None if it isn't installed."""
+    try:
+        out = subprocess.run(["schtasks", "/Query", "/TN", name, "/XML"], capture_output=True,
+                             timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if out.returncode != 0:
+        return None
+    raw = out.stdout
+    return raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8", "replace")
 MYT = timezone(timedelta(hours=8))
 
 
@@ -47,16 +64,33 @@ def _run_status(r: dict) -> str:
     return "ok"
 
 
-def _schedule(plist_path: Path, now: datetime) -> dict:
-    """Read the launchd job (if installed) and compute the next run."""
-    if not plist_path.exists():
-        return {"installed": False}
-    try:
-        with plist_path.open("rb") as fh:
-            interval = plistlib.load(fh).get("StartCalendarInterval", {})
-        hour, minute = int(interval["Hour"]), int(interval["Minute"])
-    except Exception:
-        return {"installed": True, "readable": False}
+def _schedule(plist_path: Path, now: datetime,
+              windows_task: Optional[Callable[[], Optional[str]]] = None) -> dict:
+    """Read the daily job, if installed (launchd on macOS, Task Scheduler on
+    Windows), and compute the next run."""
+    if plist_path.exists():
+        try:
+            with plist_path.open("rb") as fh:
+                interval = plistlib.load(fh).get("StartCalendarInterval", {})
+            hour, minute = int(interval["Hour"]), int(interval["Minute"])
+        except Exception:
+            return {"installed": True, "readable": False}
+    else:
+        xml = windows_task() if windows_task else None
+        if xml is None:
+            return {"installed": False}
+        # A daily trigger's time of day is its StartBoundary's, which Windows may
+        # store as local time, with an offset, or in UTC ("...Z").
+        m = re.search(r"<CalendarTrigger>.*?<StartBoundary>([^<]+)</StartBoundary>", xml, re.S)
+        try:
+            start = datetime.fromisoformat(m.group(1).strip().replace("Z", "+00:00"))
+        except (AttributeError, ValueError):
+            return {"installed": True, "readable": False}
+        if "<ScheduleByDay>" not in xml:
+            return {"installed": True, "readable": False}
+        if start.tzinfo is not None:
+            start = start.astimezone()  # this computer's local time, like launchd's Hour/Minute
+        hour, minute = start.hour, start.minute
     local = now.astimezone()
     nxt = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if nxt <= local:
@@ -67,7 +101,9 @@ def _schedule(plist_path: Path, now: datetime) -> dict:
 
 def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
                plist_path: Path = LAUNCHD_PLIST, now=lambda: datetime.now(timezone.utc),
-               runner: Optional[ExtractionRunner] = None) -> FastAPI:
+               runner: Optional[ExtractionRunner] = None,
+               windows_task: Optional[Callable[[], Optional[str]]] =
+               read_windows_task if os.name == "nt" else None) -> FastAPI:
     app = FastAPI(title="NPRA monitor dashboard", docs_url="/api/docs", redoc_url=None)
     runner = runner or ExtractionRunner(db_path, data_dir)
 
@@ -129,7 +165,7 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
         else:
             health = "healthy"
         return {"totals": totals, "last_run": last, "latest_document": latest_doc[0] if latest_doc else None,
-                "recent_problems": problems, "health": health, "schedule": _schedule(plist_path, current),
+                "recent_problems": problems, "health": health, "schedule": _schedule(plist_path, current, windows_task),
                 "pending_reviews": pending,
                 "source_url": SOURCE_URL, "now": current.isoformat(timespec="seconds")}
 

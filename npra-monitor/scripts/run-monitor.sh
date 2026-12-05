@@ -2,10 +2,17 @@
 # One scheduled check: run the monitor, refresh exports if something new was
 # stored, and show a macOS notification for new data or failure.
 # Called daily by launchd (see scripts/schedule.sh); safe to run by hand.
+# The Windows equivalent is scripts/run-monitor.ps1.
 set -u
 
 cd "$(dirname "$0")/.." || exit 1
-PY=".venv/bin/python"
+# Python: $NPRA_PYTHON if set, else this project's .venv, else the combined
+# site's .venv one level up (the one ../run.sh creates).
+PY="${NPRA_PYTHON:-}"
+if [ -z "$PY" ]; then
+  PY=".venv/bin/python"
+  [ -x "$PY" ] || [ ! -x "../.venv/bin/python" ] || PY="../.venv/bin/python"
+fi
 LOG="data/monitor.log"
 mkdir -p data
 

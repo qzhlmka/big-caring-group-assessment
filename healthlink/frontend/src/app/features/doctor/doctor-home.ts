@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiService, errorMessage } from '../../core/api.service';
@@ -23,7 +24,7 @@ const hourFmt = new Intl.DateTimeFormat('en-GB', { timeZone: CLINIC_TZ, hour: 'n
 @Component({
   selector: 'hl-doctor-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, Icon],
+  imports: [Avatar, Icon, RouterLink],
   templateUrl: './doctor-home.html',
   styleUrls: ['../panel.css', './doctor-home.css'],
 })
@@ -55,13 +56,11 @@ export class DoctorHome {
     const s = this.rows();
     return s.status === 'ready' ? s.data : [];
   });
-  /** Held by red-flag triage: a clinician must clear or redirect these first. */
+  /** Held by red-flag triage: shown read-only; the triage nurse decides (Nurse view). */
   protected readonly held = computed(() => this.all().filter((c) => c.status === 'needs_review'));
   protected readonly upcoming = computed(() => this.all().filter((c) => c.status === 'scheduled'));
   protected readonly recent = computed(() =>
     this.all().filter((c) => c.status === 'completed' || c.status === 'redirected').slice(0, 5));
-  protected readonly reviewNote = signal('');
-  protected readonly reviewing = signal(false);
   protected readonly statusLabel = statusLabel;
   protected readonly statusClass = statusClass;
 
@@ -154,23 +153,6 @@ export class DoctorHome {
     const mins = Math.round((start - now) / 60_000);
     if (mins > 0 && mins <= 120) return mins < 60 ? `Starts in ${mins} min` : `Starts in ${Math.floor(mins / 60)} h ${mins % 60} min`;
     return null;
-  }
-
-  protected async review(c: DoctorConsultation, decision: 'cleared' | 'redirected'): Promise<void> {
-    if (this.reviewing()) return;
-    this.reviewing.set(true);
-    try {
-      await firstValueFrom(this.api.reviewConsultation(c.id, decision, this.reviewNote()));
-      this.reviewNote.set('');
-      this.toast.show(decision === 'cleared'
-        ? `Cleared: ${c.patient.name}'s consultation is confirmed.`
-        : `Referred: ${c.patient.name} was advised to get emergency care. The slot is free again.`);
-      await this.load(this.store.actingDoctorId(), false);
-    } catch (e) {
-      this.toast.show(errorMessage(e));
-    } finally {
-      this.reviewing.set(false);
-    }
   }
 
   protected start(c: DoctorConsultation): void {

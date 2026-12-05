@@ -1,0 +1,38 @@
+/* AI settings sheet; the sheet, scrim and header come from booking-panel.css. */
+:host { z-index: 60; }
+
+.note:first-of-type { margin-top: 16px; }
+
+.note { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 16px; padding: 10px 12px;
+  border-radius: var(--radius-sm); background: var(--wash); font-size: 13px; line-height: 1.45; }
+.note.warn { background: var(--danger-tint); }
+.note hl-icon { flex: none; margin-top: 2px; }
+code { white-space: nowrap; font-size: 12px; background: rgba(16, 35, 61, 0.06); padding: 1px 4px; border-radius: 4px; }
+
+form { display: grid; gap: 6px; }
+label { font: 700 13px var(--font-display); }
+input {
+  inline-size: 100%; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  font: 14px ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+input:focus-visible { outline: none; box-shadow: var(--focus); border-color: var(--brand); }
+.hint { margin: 0; font-size: 12px; color: var(--muted); }
+
+.result { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 0; font-size: 13px; color: var(--danger); }
+.result.ok { color: var(--ok); }
+.result hl-icon { flex: none; margin-top: 2px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+.privacy { display: flex; gap: 8px; align-items: flex-start; margin: 20px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.privacy hl-icon { flex: none; margin-top: 2px; }
+
+.howto { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line-strong); }
+.howto h3 { margin: 0 0 10px; font: 700 14px var(--font-display); }
+.howto-lock { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.howto ol { margin: 0; padding-inline-start: 18px; display: grid; gap: 14px; }
+.howto li { display: grid; gap: 4px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.howto li strong { color: var(--ink); }
+.howto .steps { color: var(--muted); }
+.howto em { font-style: normal; font-weight: 600; color: var(--ink-2); }
+.howto .btn { justify-self: start; margin-top: 2px; }

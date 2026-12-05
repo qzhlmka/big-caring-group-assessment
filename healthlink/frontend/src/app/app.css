@@ -20,16 +20,26 @@
 }
 nav { align-self: stretch; display: flex; }
 .nav-link {
-  display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--ink-2);
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; color: var(--ink-2); white-space: nowrap;
   font-size: 14px; font-weight: 500; text-decoration: none; border-bottom: 2px solid transparent;
 }
 .nav-link.active { color: var(--brand); border-bottom-color: var(--brand); }
 
+.ai-btn {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 8px; min-block-size: 34px; padding: 0 12px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: #fff; color: var(--ink-2);
+  font: 500 13px var(--font-body); cursor: pointer; white-space: nowrap;
+}
+.ai-btn:hover { background: var(--canvas); }
+.ai-btn:focus-visible { outline: none; box-shadow: var(--focus); }
+.ai-dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--line-strong); }
+.ai-dot.on { background: var(--ok); }
+
 .view-switch {
-  margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
   border: 1px dashed var(--line-strong); border-radius: 999px; font-size: 13px;
 }
-.view-label { padding: 0 8px 0 10px; color: var(--muted); font-size: 12px; }
+.view-label { white-space: nowrap; padding: 0 8px 0 10px; color: var(--muted); font-size: 12px; }
 .view-switch a {
   display: inline-flex; align-items: center; min-block-size: 32px; padding: 0 12px; border-radius: 999px;
   color: var(--ink-2); text-decoration: none; font-weight: 500;
@@ -43,6 +53,7 @@ nav { align-self: stretch; display: flex; }
   background: var(--brand); color: #fff; font: 600 13px/1 var(--font-body);
 }
 .user-avatar.doc { background: var(--teal); }
+.user-avatar.nurse { background: #8a5a00; }
 .user-text { display: grid; line-height: 1.2; }
 .user-text strong { font-size: 14px; font-weight: 600; }
 .user-text small { font-size: 12px; color: var(--muted); }
@@ -58,11 +69,15 @@ nav { align-self: stretch; display: flex; }
 @keyframes up { from { transform: translateY(8px); opacity: 0; } }
 
 @media (max-width: 900px) {
-  .user-text { display: none; }
+  .user-text, .view-label { display: none; }
+  .bar { gap: 16px; }
 }
 
 @media (max-width: 640px) {
-  .bar { gap: 12px; block-size: 56px; }
+  /* Two rows: brand, AI settings and user; then the demo view switch across the width. */
+  .bar { flex-wrap: wrap; gap: 8px 12px; block-size: auto; padding-block: 10px; }
   nav, .view-label, .brand-tag { display: none; }
-  .view-switch a { min-block-size: 36px; padding: 0 10px; }
+  .ai-btn { padding: 0 10px; }
+  .view-switch { order: 5; inline-size: 100%; margin-left: 0; justify-content: space-between; }
+  .view-switch a { flex: 1; justify-content: center; min-block-size: 36px; padding: 0 10px; }
 }

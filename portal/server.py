@@ -3,7 +3,7 @@
     /             tab shell (Part 1, Part 2, Notes)
     /healthlink/  Part 1: HealthLink (Angular build + its FastAPI API at /healthlink/api)
     /npra/        Part 2: NPRA Monitor dashboard (read-only, over the SQLite database)
-    /notes        SUBMISSION.md, rendered in the Notes tab
+    /notes        NOTES.md (the full notes), rendered in the Notes tab
 
 Each part stays a self-contained project; this only mounts them side by side
 in one process so a reviewer runs one command and gets one URL.
@@ -20,12 +20,17 @@ HL_DIST = ROOT / "healthlink" / "frontend" / "dist" / "frontend" / "browser"
 NPRA = ROOT / "npra-monitor"
 sys.path[:0] = [str(HL_BACKEND), str(NPRA)]
 
+from portal.env import load_env  # noqa: E402
+
+# ANTHROPIC_API_KEY and other settings can live in .env at the repo root (kept out of git).
+ENV_LOADED = load_env(ROOT / ".env")
+
 from fastapi import FastAPI  # noqa: E402
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
-from app.main import create_app as create_healthlink  # noqa: E402  (healthlink/backend/app)
+from app.main import create_live_app as create_healthlink  # noqa: E402  (healthlink/backend/app)
 from npra.web.app import create_app as create_npra  # noqa: E402
 
 
@@ -55,13 +60,13 @@ def create_site() -> FastAPI:
     for prefix in ("healthlink", "npra"):
         site.add_api_route(f"/{prefix}", lambda p=prefix: RedirectResponse(f"/{p}/"), include_in_schema=False)
 
-    notes = ROOT / "SUBMISSION.md"
+    notes = ROOT / "NOTES.md"  # the full notes; SUBMISSION.md is the short version
 
     @site.get("/notes", response_class=PlainTextResponse)
     def notes_md():
-        return notes.read_text(encoding="utf-8") if notes.exists() else "SUBMISSION.md not found."
+        return notes.read_text(encoding="utf-8") if notes.exists() else "NOTES.md not found."
 
-    healthlink = create_healthlink()
+    healthlink = create_healthlink()  # with its AI features (see healthlink/backend/app/claude.py)
     if (HL_DIST / "index.html").exists():
         healthlink.mount("/", SPAStaticFiles(directory=HL_DIST, html=True), name="healthlink-ui")
     else:
@@ -87,6 +92,8 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
     args = ap.parse_args()
+    if ENV_LOADED:
+        print(f"\n  Loaded from .env: {', '.join(ENV_LOADED)}")
     print(f"\n  Assessment site: http://{args.host}:{args.port}\n")
     uvicorn.run(create_site(), host=args.host, port=args.port, log_level="warning")
 

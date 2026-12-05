@@ -1,0 +1,52 @@
+/* Booking assistant chat; the sheet, scrim and header come from booking-panel.css. */
+.chat-sheet { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+
+.chat {
+  flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain;
+  list-style: none; margin: 8px 0 0; padding: 0 2px; display: flex; flex-direction: column; gap: 10px;
+}
+.msg { max-inline-size: 88%; }
+.msg p { margin: 0; padding: 10px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.msg.assistant p { background: var(--wash); color: var(--ink); border-end-start-radius: 4px; }
+.msg.patient { align-self: flex-end; }
+.msg.patient p { background: var(--brand); color: #fff; border-end-end-radius: 4px; }
+.msg.system { align-self: stretch; max-inline-size: none; }
+.msg.system p { background: var(--ok-tint); color: var(--ink); border-radius: var(--radius-sm); font-size: 13px; }
+.msg.typing p { color: var(--muted); font-style: italic; }
+
+.emergency {
+  display: grid; gap: 6px; justify-items: start; margin-bottom: 8px; padding: 12px;
+  border-radius: var(--radius-sm); background: var(--danger-tint); border: 1px solid #f3c1bc;
+}
+.emergency strong { display: flex; align-items: center; gap: 6px; color: var(--danger); font-size: 14px; }
+.emergency p { padding: 0; background: none !important; font-size: 13px; }
+.btn-danger { background: var(--danger); color: #fff; text-decoration: none; }
+
+.proposal { padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+.proposal h3 { font-size: 15px; margin: 0 0 8px; }
+.proposal dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 12px; font-size: 13px; }
+.proposal dt { color: var(--muted); }
+.proposal dd { margin: 0; overflow-wrap: anywhere; }
+.proposal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.chat-error { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; font-size: 13px; color: var(--danger); }
+
+.composer { display: flex; gap: 8px; align-items: flex-end; }
+.composer textarea {
+  flex: 1; padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  font: inherit; font-size: 14px; resize: none;
+}
+.composer textarea:focus-visible { outline: none; box-shadow: var(--focus); border-color: var(--brand); }
+
+.sr-only { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.link-btn { padding: 0; border: 0; background: none; color: var(--brand); font: inherit; font-weight: 600;
+  text-decoration: underline; cursor: pointer; }
+.link-btn:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 2px; }
+
+.samples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+.samples span { inline-size: 100%; }
+.sample { padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: #fff;
+  color: var(--ink-2); font: 13px var(--font-body); text-align: start; cursor: pointer; }
+.sample:hover { background: var(--wash); border-color: var(--brand); }
+.sample:focus-visible { outline: none; box-shadow: var(--focus); }

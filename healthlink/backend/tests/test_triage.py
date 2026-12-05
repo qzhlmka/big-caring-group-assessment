@@ -100,3 +100,23 @@ def test_review_guards(client):
     assert again.status_code == 409  # already decided
     ok = book(client, "Sore throat", when="2026-12-05T12:30:00Z").json()
     assert client.post(f"/api/consultations/{ok['id']}/review", headers=HDR, json={"decision": "cleared"}).status_code == 409
+
+
+def test_nurse_queue_covers_every_doctor(client):
+    before = client.get("/api/nurse/queue").json()
+    late = book(client, "Chest pain since lunch", when="2026-12-05T13:30:00Z").json()
+    early = book(client, "Sesak nafas teruk", when="2026-12-05T13:00:00Z", doctor="d-farah-hakim").json()
+    book(client, "Sore throat", when="2026-12-05T12:30:00Z")  # not flagged: not in the queue
+    q = client.get("/api/nurse/queue").json()
+    new = [r for r in q["held"] if r["id"] in (late["id"], early["id"])]
+    assert [r["id"] for r in new] == [early["id"], late["id"]]  # soonest appointment first
+    assert len(q["held"]) == len(before["held"]) + 2
+    assert new[0]["doctor"]["name"] and new[0]["patient"]["name"] and new[0]["triage"]["flags"]
+    assert [r["scheduled_at"] for r in q["held"]] == sorted(r["scheduled_at"] for r in q["held"])
+
+    client.post(f"/api/consultations/{early['id']}/review", headers=HDR,
+                json={"decision": "redirected", "note": "Called; sent to A&E."})
+    q = client.get("/api/nurse/queue").json()
+    assert early["id"] not in [r["id"] for r in q["held"]]
+    assert q["reviewed"][0]["id"] == early["id"]
+    assert q["reviewed"][0]["triage"]["note"] == "Called; sent to A&E."

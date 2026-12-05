@@ -2,3 +2,8 @@
 .DS_Store
 .venv/
 __pycache__/
+
+# Local settings and secrets (see .env.example)
+.env
+.env.*
+!.env.example

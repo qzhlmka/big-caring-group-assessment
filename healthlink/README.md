@@ -56,6 +56,7 @@ consultations, and each doctor gets a few bookings from other fictional patients
 | POST | `/api/consultations` | `{doctor_id, type: chat\|video, scheduled_at (ISO, with tz), reason}` |
 | GET | `/api/consultations` | current patient's bookings, upcoming (soonest first) then past |
 | GET | `/api/doctors/{id}/consultations` | doctor view: all patients' bookings with that doctor, with patient summary |
+| GET | `/api/nurse/queue` | nurse view: `{held, reviewed}`; held bookings for every doctor (soonest first) and the last 10 decisions |
 | POST | `/api/consultations/{id}/review` | clinician decision on a held booking: `{decision: cleared\|redirected, note}`; needs header `X-Requested-With: healthlink` |
 | GET | `/api/me` | demo patient |
 
@@ -76,8 +77,10 @@ baby, and head injury.
   explanation, instead of a booking confirmation. The booking shows as
   *Awaiting nurse review*.
 - **The booking is held, not confirmed.** It keeps its slot and appears in a
-  *Needs review first* queue at the top of the doctor workspace.
-- **A clinician decides:** *Clear for online consultation*, which confirms it, or
+  review queue in the **Nurse view** (all doctors' held bookings, soonest
+  first). The doctor sees it in their workspace as *Waiting for nurse review*,
+  read-only.
+- **The triage nurse decides** (Nurse view): *Clear for online consultation*, which confirms it, or
   *Refer to emergency care*, which frees the slot. Either way, with a note the patient
   can see.
 

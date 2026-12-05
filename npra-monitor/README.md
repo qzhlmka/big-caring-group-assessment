@@ -96,7 +96,9 @@ NPRA has no feed or webhook and publishes roughly monthly with no fixed date, so
 the monitor polls daily. Because `run` is idempotent, a quiet day costs one page
 load and changes nothing.
 
-It runs locally on a Mac, scheduled with **launchd** (macOS's scheduler):
+It runs locally, on a Mac or a Windows PC, using the computer's own scheduler.
+
+**macOS** (launchd):
 
 ```bash
 scripts/schedule.sh install     # daily at 12:00 noon (NPRA_HOUR / NPRA_MINUTE to change)
@@ -105,23 +107,43 @@ scripts/schedule.sh status      # loaded? last exit code?
 scripts/schedule.sh uninstall
 ```
 
-Each run calls [`scripts/run-monitor.sh`](scripts/run-monitor.sh), which:
+**Windows** (Task Scheduler), from PowerShell in this folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\schedule.ps1 install     # daily at 12:00 noon
+powershell -ExecutionPolicy Bypass -File scripts\schedule.ps1 run-now     # trigger it immediately
+powershell -ExecutionPolicy Bypass -File scripts\schedule.ps1 status      # installed? last result? next run?
+powershell -ExecutionPolicy Bypass -File scripts\schedule.ps1 uninstall
+```
+
+On Windows the virtualenv's Python is `.venv\Scripts\python.exe` rather than
+`.venv/bin/python` (create it with `py -m venv .venv`). The task runs as you while
+you're signed in, and "start when available" is on, so a time missed while the PC was
+asleep or off runs once when it's next on.
+
+Both run scripts look for Python in this folder's `.venv`, then in the combined site's
+`../.venv`; set `NPRA_PYTHON` before `install` to use another one (it is written into
+the job, which doesn't see your shell's variables). The dashboard shows the next
+automatic check whichever scheduler set it up.
+
+Each run calls [`scripts/run-monitor.sh`](scripts/run-monitor.sh) on macOS or
+[`scripts/run-monitor.ps1`](scripts/run-monitor.ps1) on Windows, which:
 
 1. runs `npra run` (checks the listing, stores only new documents);
 2. reads the result with `npra report`;
 3. if a new document was stored: refreshes `data/approvals.csv` and the snapshot, and
-   shows a macOS notification such as *"New NPRA approvals: DCA427: 512 rows stored"*;
+   shows a desktop notification such as *"New NPRA approvals: DCA427: 512 rows stored"*;
 4. if the run failed (site down, page redesigned, a parse check failed): shows a
    *"NPRA monitor failed"* notification. The failed document is retried next run.
 
-Everything is appended to `data/monitor.log`. launchd is used rather than cron because
-a run missed while the Mac was asleep happens once on wake.
+Everything is appended to `data/monitor.log` (UTF-8 on both systems). launchd is used
+rather than cron because a run missed while the Mac was asleep happens once on wake.
 
 ## Limitations
 
-- **Runs only while this Mac is on.** A missed time during sleep is caught up on wake,
-  but nothing runs while the Mac is shut down, and alerts are desktop notifications
-  on this machine only. With hosting resources, the same `npra run` could be moved to
+- **Runs only while that computer is on.** A missed time is caught up on wake (Mac) or
+  when the PC is next on (Windows), and alerts are desktop notifications on that
+  machine only. With hosting resources, the same `npra run` could be moved to
   the cloud unchanged: a scheduled job (e.g. GitHub Actions, a cloud scheduler with a
   container, or cron on a small VM) with the database on persistent storage or a
   managed database, and alerts by email/Slack. A GitHub Actions version was built and

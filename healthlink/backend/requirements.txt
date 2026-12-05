@@ -2,3 +2,6 @@ fastapi==0.115.5
 uvicorn==0.32.1
 httpx==0.27.2
 pytest==8.3.3
+# AI second-opinion triage (app/ai_triage.py). The SDK needs Python 3.10+;
+# on 3.9 the AI check stays off and the keyword patterns run alone.
+anthropic==2.17.0; python_version >= "3.10"
