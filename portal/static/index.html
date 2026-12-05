@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI/Automation Engineer assessment</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Serif:wght@600&display=swap">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316242a'/%3E%3Cpath d='M10 9v14M16 9v14M22 9v14' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --ink: #16242a; --ink-2: #4a5a60; --muted: #6b7a80; --line: #dfe3e2; --paper: #f6f5f1; --card: #fff;
+      --p1: #0a5cad; --p2: #0f6e5c;
+      --sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+      --bar: 56px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 400 14px/1.5 var(--sans); overflow: hidden; }
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+    header {
+      height: var(--bar); display: flex; align-items: stretch; gap: 28px; padding: 0 20px;
+      background: var(--card); border-bottom: 1px solid var(--line);
+    }
+    .title { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+    .title b { font: 600 15px/1 'IBM Plex Serif', Georgia, serif; letter-spacing: -0.005em; }
+    .title span { color: var(--muted); font-size: 13px; }
+
+    [role="tablist"] { display: flex; align-items: stretch; gap: 4px; }
+    [role="tab"] {
+      display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 0; background: none;
+      font: 500 14px var(--sans); color: var(--ink-2); cursor: pointer; border-bottom: 3px solid transparent;
+      margin-bottom: -1px; white-space: nowrap;
+    }
+    [role="tab"]:hover { color: var(--ink); }
+    [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent, var(--ink)); }
+    [role="tab"] .part { font-size: 12px; color: var(--muted); font-weight: 500; }
+    [role="tab"] i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, var(--ink)); }
+    #tab-healthlink { --accent: var(--p1); }
+    #tab-npra { --accent: var(--p2); }
+    #tab-notes i { background: var(--muted); }
+
+    .repo { margin-left: auto; display: flex; align-items: center; }
+    .repo a { color: var(--ink-2); text-decoration: none; font-size: 13px; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--line); }
+    .repo a:hover { color: var(--ink); border-color: var(--ink-2); }
+
+    main { height: calc(100% - var(--bar)); }
+    [role="tabpanel"] { height: 100%; }
+    [role="tabpanel"][hidden] { display: none; }
+    iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+
+    #panel-notes { overflow-y: auto; }
+    .notes { max-width: 760px; margin: 0 auto; padding: 36px 24px 72px; }
+    .notes h1 { font: 600 28px/1.2 'IBM Plex Serif', Georgia, serif; margin: 0 0 8px; }
+    .notes h2 { font-size: 18px; margin: 32px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .notes p, .notes li { font-size: 15px; line-height: 1.65; }
+    .notes li { margin: 6px 0; }
+    .notes code { font-size: 13px; background: #ebeae5; padding: 1px 5px; border-radius: 4px; }
+    .guide { margin: 18px 0 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; font-size: 14px; color: var(--ink-2); }
+    .guide b { color: var(--ink); }
+
+    @media (max-width: 900px) { .title span { display: none; } }
+    @media (max-width: 720px) {
+      header { gap: 0; padding: 0 8px; }
+      .title, .repo { display: none; }
+      [role="tablist"] { flex: 1; justify-content: space-between; }
+      [role="tab"] { flex: 1; justify-content: center; padding: 0 6px; font-size: 13.5px; }
+      [role="tab"] .part { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title"><b>AI/Automation Engineer assessment</b><span>two parts, one site</span></div>
+    <div role="tablist" aria-label="Assessment parts">
+      <button role="tab" id="tab-healthlink" aria-controls="panel-healthlink" aria-selected="true"><i aria-hidden="true"></i><span class="part">Part 1</span> HealthLink</button>
+      <button role="tab" id="tab-npra" aria-controls="panel-npra" aria-selected="false" tabindex="-1"><i aria-hidden="true"></i><span class="part">Part 2</span> NPRA Monitor</button>
+      <button role="tab" id="tab-notes" aria-controls="panel-notes" aria-selected="false" tabindex="-1"><i aria-hidden="true"></i>Notes</button>
+    </div>
+    <div class="repo"><a href="https://github.com/qzhlmka/big-caring-group-assessment" target="_blank" rel="noopener">Source on GitHub</a></div>
+  </header>
+
+  <main>
+    <section role="tabpanel" id="panel-healthlink" aria-labelledby="tab-healthlink">
+      <iframe title="Part 1: HealthLink consultation booking" data-src="/healthlink/"></iframe>
+    </section>
+    <section role="tabpanel" id="panel-npra" aria-labelledby="tab-npra" hidden>
+      <iframe title="Part 2: NPRA Monitor dashboard" data-src="/npra/"></iframe>
+    </section>
+    <section role="tabpanel" id="panel-notes" aria-labelledby="tab-notes" hidden tabindex="0">
+      <article class="notes" id="notes"><p>Loading…</p></article>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script>
+    'use strict';
+    const tabs = [...document.querySelectorAll('[role="tab"]')];
+    const keyOf = (tab) => tab.id.replace('tab-', '');
+
+    function select(key, focus = false) {
+      const tab = tabs.find((t) => keyOf(t) === key) || tabs[0];
+      tabs.forEach((t) => {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        const panel = document.getElementById(t.getAttribute('aria-controls'));
+        panel.hidden = !on;
+        // Load each app the first time its tab opens; keep it loaded after,
+        // so switching back keeps where you were.
+        const frame = panel.querySelector('iframe');
+        if (on && frame && !frame.src) frame.src = frame.dataset.src;
+      });
+      if (focus) tab.focus();
+      if (keyOf(tab) === 'notes') loadNotes();
+      history.replaceState(null, '', '#' + keyOf(tab));
+      document.title = `${tab.textContent.replace(/\s+/g, ' ').trim()} · AI/Automation Engineer assessment`;
+    }
+
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => select(keyOf(t)));
+      t.addEventListener('keydown', (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (step) { e.preventDefault(); select(keyOf(tabs[(i + step + tabs.length) % tabs.length]), true); }
+        if (e.key === 'Home') { e.preventDefault(); select(keyOf(tabs[0]), true); }
+        if (e.key === 'End') { e.preventDefault(); select(keyOf(tabs[tabs.length - 1]), true); }
+      });
+    });
+
+    let notesLoaded = false;
+    async function loadNotes() {
+      if (notesLoaded) return;
+      notesLoaded = true;
+      const el = document.getElementById('notes');
+      try {
+        const md = await (await fetch('/notes')).text();
+        // breaks: keep single line breaks; the reflection is written one point per line.
+        const html = window.marked ? marked.parse(md, { breaks: true }) : `<pre>${md.replace(/[&<]/g, (c) => ({ '&': '&amp;', '<': '&lt;' }[c]))}</pre>`;
+        el.innerHTML = html + `<p class="guide"><b>Where to look:</b> the <b>Part 1</b> tab is the patient booking app
+          (use its "Demo view" switch for the doctor side). The <b>Part 2</b> tab is the monitor dashboard: Runs, Documents,
+          Approvals and Logs. Each part's README in the repo covers setup and design.</p>`;
+      } catch (e) {
+        el.innerHTML = '<p>Could not load the notes.</p>';
+        notesLoaded = false;
+      }
+    }
+
+    select(location.hash.slice(1) || 'healthlink');
+    window.addEventListener('hashchange', () => select(location.hash.slice(1)));
+  </script>
+</body>
+</html>

@@ -73,7 +73,7 @@ function logRows(logs, { showRun = false } = {}) {
 // ---------- views ----------
 const views = {
   async overview() {
-    const s = await api('/api/summary');
+    const s = await api('api/summary');
     const t = s.totals, last = s.last_run, doc = s.latest_document;
     const HEALTH = {
       healthy: ['Healthy', last ? `Last run ${ago(last.started_at)} (${when(last.started_at)}): ${last.new_docs ? `${last.new_docs} new document(s), ${num(last.rows_inserted)} rows.` : 'nothing new.'}` : ''],
@@ -82,7 +82,7 @@ const views = {
       never_run: ['Not run yet', 'Run `python -m npra run` to backfill.'],
     };
     const [title, msg] = HEALTH[s.health];
-    const runs = (await api('/api/runs')).slice(0, 8);
+    const runs = (await api('api/runs')).slice(0, 8);
     return `
       <div class="ph"><div><h1>Overview</h1><p>Monitoring <a href="${esc(s.source_url)}" target="_blank" rel="noopener">NPRA new products approved</a> from DCA404.</p></div>
         <button class="btn" type="button" data-action="refresh">Refresh</button></div>
@@ -104,13 +104,13 @@ const views = {
   },
 
   async runs() {
-    const runs = await api('/api/runs');
+    const runs = await api('api/runs');
     return `<div class="ph"><div><h1>Runs</h1><p>Every time the monitor checked NPRA. Click a run for its documents and full log.</p></div></div>
       ${runsTable(runs)}`;
   },
 
   async run(id) {
-    const r = await api(`/api/runs/${id}`);
+    const r = await api(`api/runs/${id}`);
     return `
       <div class="ph"><div><p class="crumb"><a href="#/runs">Runs</a> /</p><h1>Run #${r.id} ${runBadge(r.status)}</h1>
         <p>${when(r.started_at)} · ${ago(r.started_at)}</p></div></div>
@@ -133,18 +133,18 @@ const views = {
   },
 
   async documents() {
-    const docs = await api('/api/documents');
+    const docs = await api('api/documents');
     return `<div class="ph"><div><h1>Documents</h1><p>One PDF per PBKD meeting, newest first. Click one to see what was extracted from it.</p></div></div>
       ${docsTable(docs, Math.max(...docs.map((d) => d.row_count || 0)))}`;
   },
 
   async document(dca) {
-    const d = await api(`/api/documents/${dca}`);
+    const d = await api(`api/documents/${dca}`);
     return `
       <div class="ph"><div><p class="crumb"><a href="#/documents">Documents</a> /</p>
         <h1>DCA${d.dca_no} ${docBadge(d.status)}</h1><p>PBKD meeting ${day(d.meeting_date)} · ${num(d.row_count)} rows over ${num(d.pages)} pages</p></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${d.pdf_available ? `<a class="btn" href="/files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open stored PDF</a>` : ''}
+          ${d.pdf_available ? `<a class="btn" href="files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open stored PDF</a>` : ''}
           <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">Source on NPRA</a></div></div>
       ${d.error ? `<div class="errbox"><strong>Last attempt failed:</strong> ${esc(d.error)}</div>` : ''}
       <div class="grid2">
@@ -210,7 +210,7 @@ function docsTable(docs, max) {
 let facetsCache = null;
 async function mountExplorer(el, params) {
   const fixedDca = el.dataset.dca ? Number(el.dataset.dca) : null;
-  const facets = facetsCache || (facetsCache = await api('/api/facets'));
+  const facets = facetsCache || (facetsCache = await api('api/facets'));
   const st = { q: params.get('q') || '', dca: fixedDca || params.get('dca') || '', status: params.get('status') || '', category: params.get('category') || '', page: Number(params.get('page') || 1) };
   const opt = (list, cur, label) => list.map((f) => `<option value="${esc(f.value)}" ${String(f.value) === String(cur) ? 'selected' : ''}>${esc(label(f))}</option>`).join('');
   el.innerHTML = `
@@ -231,7 +231,7 @@ async function mountExplorer(el, params) {
     const qs = new URLSearchParams({ page: st.page, page_size: 50 });
     ['q', 'dca', 'status', 'category'].forEach((k) => st[k] && qs.set(k, st[k]));
     let data;
-    try { data = await api(`/api/approvals?${qs}`); } catch (e) { results.innerHTML = `<div class="errbox">${esc(e.message)}</div>`; return; }
+    try { data = await api(`api/approvals?${qs}`); } catch (e) { results.innerHTML = `<div class="errbox">${esc(e.message)}</div>`; return; }
     const pages = Math.max(1, Math.ceil(data.total / data.page_size));
     results.innerHTML = `
       <div class="tw"><table>
@@ -280,7 +280,7 @@ async function mountLogs(params) {
     btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lv === level)));
     setQuery('/logs', { level });
     try {
-      const rows = await api(`/api/logs?limit=500${level ? `&level=${level}` : ''}`);
+      const rows = await api(`api/logs?limit=500${level ? `&level=${level}` : ''}`);
       box.innerHTML = rows.length ? logRows(rows, { showRun: true }) : '<p class="empty">Nothing at this level. Runs recorded before log capture was added have no stored log.</p>';
     } catch (e) { box.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
@@ -289,7 +289,7 @@ async function mountLogs(params) {
 }
 async function loadSched() {
   const el = document.getElementById('sched');
-  try { const t = await api('/api/scheduler-log?lines=200'); el.textContent = t || '(empty: the scheduled job has not run yet)'; el.scrollTop = el.scrollHeight; }
+  try { const t = await api('api/scheduler-log?lines=200'); el.textContent = t || '(empty: the scheduled job has not run yet)'; el.scrollTop = el.scrollHeight; }
   catch (e) { el.textContent = e.message; }
 }
 
@@ -332,7 +332,7 @@ main.addEventListener('click', (e) => {
 
 async function scheduleNote() {
   try {
-    const s = await api('/api/summary');
+    const s = await api('api/summary');
     const sc = s.schedule;
     document.getElementById('schedule-note').innerHTML = sc.installed && sc.readable
       ? `Scheduled daily at <b>${sc.time}</b><br>Next run ${ago(sc.next_run)}`

@@ -9,7 +9,9 @@ import {
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
-  private base = '/api';
+  // Relative, so it resolves against <base href>: /api in dev, /healthlink/api when
+  // served under the combined site.
+  private base = 'api';
 
   me(): Observable<Patient> {
     return this.http.get<Patient>(`${this.base}/me`);
