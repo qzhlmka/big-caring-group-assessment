@@ -149,8 +149,8 @@
         // breaks: keep single line breaks; the reflection is written one point per line.
         const html = window.marked ? marked.parse(md, { breaks: true }) : `<pre>${md.replace(/[&<]/g, (c) => ({ '&': '&amp;', '<': '&lt;' }[c]))}</pre>`;
         el.innerHTML = html + `<p class="guide"><b>Where to look:</b> the <b>Part 1</b> tab is the patient booking app
-          (use its "Demo view" switch for the doctor side). The <b>Part 2</b> tab is the monitor dashboard: Runs, Documents,
-          Approvals and Logs. Each part's README in the repo covers setup and design.</p>`;
+          (use its "Demo view" switch for the doctor side). The <b>Part 2</b> tab is the monitor: search the
+          products, browse the monthly lists, and see each check and any issues. Each part's README in the repo covers setup and design.</p>`;
       } catch (e) {
         el.innerHTML = '<p>Could not load the notes.</p>';
         notesLoaded = false;

@@ -1,38 +1,106 @@
-/* NPRA Monitor dashboard: hash-routed views over the JSON API. The only action is
-   starting an extraction (POST api/extract); everything else is read-only. */
+/* NPRA Monitor dashboard, written for non-technical readers: monthly lists,
+   products and checks in plain language, with the technical detail (DCA
+   numbers, hashes, logs, tracebacks) kept one click away.
+   The only action is starting a check (POST api/extract); the rest is read-only. */
 'use strict';
 
 const main = document.getElementById('main');
 const TZ = 'Asia/Kuala_Lumpur';
 
-// ---------- helpers ----------
+// ---------- formatting ----------
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (n) => (n == null ? '–' : Number(n).toLocaleString('en-MY'));
+const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
 const dt = (iso, opts) => (iso ? new Date(iso).toLocaleString('en-GB', { timeZone: TZ, ...opts }) : '–');
-const when = (iso) => dt(iso, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const clock = (iso) => dt(iso, { hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?(am|pm)$/i, (m) => m.toUpperCase());
 const day = (d) => (d ? new Date(d + 'T00:00:00+08:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ }) : '–');
-const clock = (iso) => dt(iso, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const monthYear = (d) => (d ? new Date(d + 'T00:00:00+08:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: TZ }) : '');
+const dayKey = (iso) => dt(iso, { year: 'numeric', month: '2-digit', day: '2-digit' });
 
+/** "Today, 2:11 PM", "Yesterday, 1:28 PM" or "3 Dec 2026, 9:00 AM". */
+function when(iso) {
+  if (!iso) return '–';
+  const k = dayKey(iso);
+  if (k === dayKey(new Date().toISOString())) return `Today, ${clock(iso)}`;
+  if (k === dayKey(new Date(Date.now() - 864e5).toISOString())) return `Yesterday, ${clock(iso)}`;
+  return `${dt(iso, { day: 'numeric', month: 'short', year: 'numeric' })}, ${clock(iso)}`;
+}
 function ago(iso) {
   if (!iso) return '';
   const s = (Date.now() - Date.parse(iso)) / 1000;
-  if (s < 0) { const m = Math.round(-s / 60); return m < 90 ? `in ${m} min` : `in ${Math.round(m / 60)} h`; }
+  if (s < 0) { const m = Math.round(-s / 60); return m < 90 ? `in ${m} minutes` : `in ${Math.round(m / 60)} hours`; }
   if (s < 90) return 'just now';
-  if (s < 5400) return `${Math.round(s / 60)} min ago`;
-  if (s < 129600) return `${Math.round(s / 3600)} h ago`;
+  if (s < 5400) return `${Math.round(s / 60)} minutes ago`;
+  if (s < 129600) return `${Math.round(s / 3600)} hours ago`;
   return `${Math.round(s / 86400)} days ago`;
 }
-function dur(s) {
-  if (s == null) return '–';
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-}
-const RUN_BADGE = { ok: ['b-ok', 'OK'], failed: ['b-bad', 'Failed'], crashed: ['b-bad', 'Crashed'], running: ['b-info', 'Running'], abandoned: ['b-mute', 'Abandoned'] };
-const runBadge = (st) => { const [c, t] = RUN_BADGE[st] || ['b-mute', st]; return `<span class="badge ${c}">${t}</span>`; };
-const TRIGGERS = { scheduled: 'Scheduled', manual: 'Manual', cli: 'Command line' };
-const trigger = (t) => (t ? TRIGGERS[t] || t : '–');
-const docBadge = (st) => (st === 'ok' ? '<span class="badge b-ok">Stored</span>' : '<span class="badge b-bad">Failed</span>');
-const levelBadge = (lv) => `<span class="lv ${esc(lv)}">${esc(lv)}</span>`;
+const took = (s) => (s == null ? '–' : s < 60 ? `${s} seconds` : `${Math.round(s / 60)} min`);
 
+// Plain names for NPRA's approval types and categories.
+const TYPES = {
+  NEW_PRODUCT: 'New product', RENEWAL: 'Renewal', CHANGE_OF_HOLDER: 'New license holder',
+  CHANGE_OF_SITE: 'New manufacturing site', UNKNOWN: 'Other',
+};
+const TYPE_HELP = {
+  NEW_PRODUCT: 'Approved for sale for the first time',
+  RENEWAL: 'Existing registration renewed for another period',
+  CHANGE_OF_HOLDER: 'Registration moved to a different company',
+  CHANGE_OF_SITE: 'Now made at a different factory',
+};
+const typeLabel = (t) => TYPES[t] || t;
+const sentence = (s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+function categoryLabel(c) {
+  if (!c) return '–';
+  const i = c.indexOf('-');
+  const parts = i < 0 ? [c] : [c.slice(0, i), c.slice(i + 1)];
+  return parts.map((p) => sentence(p.trim()).replace(/(\S)\(/g, '$1 (').replace(/\b(feo|nce)\b/gi, (m) => m.toUpperCase())).join(' · ');
+}
+
+// Monthly list names: "November 2026 list"; when a month had two meetings,
+// the date is added ("March 2025 list (25 Mar)").
+let listIndex = null;
+async function loadLists() {
+  try { listIndex = await api('api/documents'); } catch { listIndex = []; }
+}
+function listName(dca, meetingDate) {
+  const m = monthYear(meetingDate);
+  if (!m) return `List ${dca}`;
+  const sameMonth = (listIndex || []).filter((d) => monthYear(d.meeting_date) === m);
+  return sameMonth.length > 1 ? `${m} list (${new Date(meetingDate + 'T00:00:00+08:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })})` : `${m} list`;
+}
+const ref = (dca) => `<span class="ref" title="NPRA's reference for this list">DCA${dca}</span>`;
+
+// Checks ("runs") in plain words.
+const TRIGGERS = { scheduled: 'Automatic', manual: 'Manual', cli: 'Command line' };
+const trigger = (t) => (t ? TRIGGERS[t] || t : '–');
+const RESULT = {
+  ok: ['b-ok', 'Done'], failed: ['b-bad', 'Problem'], crashed: ['b-bad', 'Stopped'],
+  running: ['b-info', 'Checking…'], abandoned: ['b-mute', 'Interrupted'],
+};
+const resultBadge = (st) => { const [c, t] = RESULT[st] || ['b-mute', st]; return `<span class="badge ${c}">${t}</span>`; };
+function checkSummary(r) {
+  if (r.status === 'running') return 'Checking NPRA for new lists…';
+  if (r.status === 'crashed') return `Stopped: ${friendlyError(r.error)}`;
+  if (r.status === 'abandoned') return 'Interrupted before it finished (the computer may have gone to sleep).';
+  const parts = [];
+  if (r.new_docs) parts.push(`Added ${plural(r.new_docs, 'list')} · ${plural(r.rows_inserted, 'product')}`);
+  if (r.failures) parts.push(`${plural(r.failures, 'list')} couldn't be read`);
+  return parts.join(' · ') || 'No new lists';
+}
+
+/** Turn a technical error into one sentence anyone can act on. */
+function friendlyError(msg) {
+  const m = String(msg || '');
+  if (/No DCA links found/i.test(m)) return "NPRA's page didn't show any lists. The website may be down or its layout may have changed.";
+  if (/Executable doesn't exist|playwright install/i.test(m)) return "this computer isn't set up to download from NPRA yet.";
+  if (/net::|timeout|Timeout|ECONN|getaddrinfo|download failed/i.test(m)) return "couldn't reach the NPRA website.";
+  if (/missing row numbers|duplicate row numbers|malformed registration/i.test(m)) return "the list's table didn't read cleanly, so it wasn't saved. It will be tried again.";
+  if (/unparsed date/i.test(m)) return 'a date in the list was in an unusual format.';
+  if (/row before any header|non-numeric row/i.test(m)) return 'part of a table in the PDF was skipped because it had no column headings.';
+  return 'something unexpected went wrong.';
+}
+
+// ---------- plumbing ----------
 async function api(path) {
   const r = await fetch(path, { headers: { Accept: 'application/json' } });
   if (!r.ok) {
@@ -56,9 +124,21 @@ function toast(message, kind = 'info') {
   toast.t = setTimeout(() => { region.innerHTML = ''; }, 7000);
 }
 
-async function startExtraction(btn) {
+function parseHash() {
+  const [path, query = ''] = location.hash.replace(/^#/, '').split('?');
+  return { parts: path.split('/').filter(Boolean), params: new URLSearchParams(query) };
+}
+function setQuery(base, obj) {
+  const p = new URLSearchParams();
+  Object.entries(obj).forEach(([k, v]) => { if (v !== '' && v != null) p.set(k, v); });
+  const qs = p.toString();
+  history.replaceState(null, '', `#${base}${qs ? '?' + qs : ''}`);
+}
+
+// ---------- starting a check ----------
+async function startCheck(btn) {
   const dca = btn.dataset.dca ? Number(btn.dataset.dca) : null;
-  if (dca && !confirm(`Download DCA${dca} again and re-parse it? Its stored rows will be replaced by the new result.`)) return;
+  if (dca && !confirm('Download this list again from NPRA and re-read it?\n\nUse this if the products look wrong. It takes about a minute, and the products shown for this list will be replaced with the new result.')) return;
   const label = btn.textContent;
   btn.disabled = true; btn.textContent = 'Starting…';
   try {
@@ -69,7 +149,7 @@ async function startExtraction(btn) {
     });
     const body = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(body.detail || `${r.status} ${r.statusText}`);
-    toast(dca ? `Re-extracting DCA${dca} (run #${body.run_id}).` : `Extraction started (run #${body.run_id}).`);
+    toast(dca ? 'Downloading the list again. This page will update when it finishes.' : 'Checking NPRA for new lists. This page will update when it finishes.');
     location.hash = `#/runs/${body.run_id}`;
   } catch (e) {
     toast(e.message, 'error');
@@ -77,59 +157,28 @@ async function startExtraction(btn) {
   }
 }
 
-/** Disable extraction buttons while any run is in progress (here or the daily job). */
-async function syncExtractButtons() {
+/** Disable the check buttons while a check is already going (here or the daily one). */
+async function syncCheckButtons() {
   const btns = [...document.querySelectorAll('[data-action="extract"]')];
   if (!btns.length) return;
   let st = { running: false };
-  try { st = await api('api/extract'); } catch { /* leave enabled; the server still guards */ }
+  try { st = await api('api/extract'); } catch { /* the server still guards */ }
   btns.forEach((b) => {
     b.disabled = st.running;
-    if (st.running) { b.textContent = 'Extraction running…'; b.title = st.run_id ? `Run #${st.run_id} is in progress` : ''; }
+    if (st.running) { b.textContent = 'Check in progress…'; b.title = 'A check is already running. It usually takes under a minute.'; }
   });
 }
 
-function parseHash() {
-  const [path, query = ''] = location.hash.replace(/^#/, '').split('?');
-  const parts = path.split('/').filter(Boolean);
-  return { parts, params: new URLSearchParams(query) };
-}
-function setQuery(base, obj) {
-  const p = new URLSearchParams();
-  Object.entries(obj).forEach(([k, v]) => { if (v !== '' && v != null) p.set(k, v); });
-  const qs = p.toString();
-  history.replaceState(null, '', `#${base}${qs ? '?' + qs : ''}`);
-}
-
-function bars(rows, labelKey, label = (v) => v) {
-  if (!rows.length) return '<p class="empty">No data.</p>';
-  const max = Math.max(...rows.map((r) => r.n));
-  return rows.map((r) => `<div class="hbar"><span>${esc(label(r[labelKey]))}</span><i style="width:${(r.n / max * 100).toFixed(1)}%"></i><span>${num(r.n)}</span></div>`).join('');
-}
-
-function logRows(logs, { showRun = false } = {}) {
-  if (!logs.length) return '<p class="empty">No log entries.</p>';
-  return `<div class="log">${logs.map((l) => `
-    <div class="row ${esc(l.level)}">
-      <span class="t">${showRun ? `<a href="#/runs/${l.run_id}">#${l.run_id}</a> ` : ''}${clock(l.ts)}</span>
-      ${levelBadge(l.level)}
-      <span class="msg">${esc(l.message)}<small>${esc(l.logger)}</small>
-        ${l.traceback ? `<details class="tb"><summary>Traceback</summary><pre>${esc(l.traceback)}</pre></details>` : ''}
-      </span>
-    </div>`).join('')}</div>`;
-}
-
-// Line icons (Lucide shapes), same style as HealthLink's icon set.
+// ---------- shared pieces ----------
 const ICON_PATHS = {
   activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
   clock: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0', 'M12 6v6l4 2'],
   file: ['M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z', 'M14 2v4a2 2 0 0 0 2 2h4', 'M9 13h6', 'M9 17h6'],
-  table: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
-  terminal: ['m4 17 6-6-6-6', 'M12 19h8'],
+  pill: ['m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z', 'm8.5 8.5 7 7'],
+  alert: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0', 'M12 8v4', 'M12 16h.01'],
 };
 const icon = (name, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name].map((d) => `<path d="${d}"/>`).join('')}</svg>`;
 
-/** Page header: the same hero band as HealthLink. eyebrow/lede may contain markup. */
 function head({ icon: ic, eyebrow, title, lede = '', actions = '' }) {
   return `<section class="hero"><div class="wrap hero-inner">
     <span class="hero-icon">${icon(ic, 26)}</span>
@@ -138,153 +187,194 @@ function head({ icon: ic, eyebrow, title, lede = '', actions = '' }) {
   </div></section>`;
 }
 
-// ---------- views ----------
+function bars(rows, labelKey, label = (v) => v, help = () => '') {
+  if (!rows.length) return '<p class="empty">Nothing to show.</p>';
+  const max = Math.max(...rows.map((r) => r.n));
+  return rows.map((r) => `<div class="hbar"><span>${esc(label(r[labelKey]))}${help(r[labelKey]) ? `<small>${esc(help(r[labelKey]))}</small>` : ''}</span><i style="width:${(r.n / max * 100).toFixed(1)}%"></i><span>${num(r.n)}</span></div>`).join('');
+}
+
+function techLog(logs, { showRun = false, open = false } = {}) {
+  if (!logs.length) return '<p class="note">Nothing was recorded.</p>';
+  return `<div class="log">${logs.map((l) => `
+    <div class="row ${esc(l.level)}">
+      <span class="t">${showRun ? `<a href="#/runs/${l.run_id}">#${l.run_id}</a> ` : ''}${dt(l.ts, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+      <span class="lv ${esc(l.level)}">${esc(l.level)}</span>
+      <span class="msg">${esc(l.message)}
+        ${l.traceback ? `<details class="tb"${open ? ' open' : ''}><summary>Traceback</summary><pre>${esc(l.traceback)}</pre></details>` : ''}
+      </span>
+    </div>`).join('')}</div>`;
+}
+
+const tech = (title, body, open = false) =>
+  `<details class="tech"${open ? ' open' : ''}><summary>${esc(title)}</summary><div class="tech-body">${body}</div></details>`;
+
+// ---------- pages ----------
 const views = {
   async overview() {
     const s = await api('api/summary');
-    const t = s.totals, last = s.last_run, doc = s.latest_document;
-    const HEALTH = {
-      healthy: ['Healthy', last ? `Last run ${ago(last.started_at)} (${when(last.started_at)}): ${last.new_docs ? `${last.new_docs} new document(s), ${num(last.rows_inserted)} rows.` : 'nothing new.'}` : ''],
-      attention: ['Needs attention', last?.error ? `Run #${last.id} crashed: ${last.error}` : (t.failed_documents ? `${t.failed_documents} document(s) failed to store and will be retried.` : `Run #${last?.id} had ${last?.failures} failure(s).`)],
-      stale: ['No recent run', `The last run was ${ago(last?.started_at)}. Check the schedule is installed and the Mac has been awake.`],
-      never_run: ['Not run yet', 'Run `python -m npra run` to backfill.'],
+    const t = s.totals, last = s.last_run, latest = s.latest_document;
+    const [detail, newest] = latest ? await Promise.all([
+      api(`api/documents/${latest.dca_no}`),
+      api(`api/approvals?dca=${latest.dca_no}&status=NEW_PRODUCT&page_size=6`),
+    ]) : [null, null];
+
+    const lastLine = last ? `Last checked ${ago(last.started_at)}: ${checkSummary(last).replace(/^./, (c) => c.toLowerCase())}` : '';
+    const STATUS = {
+      healthy: ['Everything is up to date', `${lastLine}.`],
+      attention: ['Something needs a look', last?.status === 'crashed'
+        ? `The last check (${when(last.started_at)}) stopped early because ${friendlyError(last.error)}`
+        : t.failed_documents ? `${plural(t.failed_documents, 'monthly list')} couldn't be read and will be tried again automatically.`
+          : `The last check had a problem: ${checkSummary(last)}.`],
+      stale: ['Not checked recently', `The last check was ${ago(last?.started_at)}. Automatic checks only run while this computer is on. You can check now with the button above.`],
+      never_run: ['No lists collected yet', 'Press "Check for new lists now" to download them.'],
     };
-    const [title, msg] = HEALTH[s.health];
-    const runs = (await api('api/runs')).slice(0, 8);
+    const [title, msg] = STATUS[s.health];
+    const recent = (await api('api/runs')).slice(0, 5);
+    const first = listIndex?.length ? listIndex[listIndex.length - 1] : null;
+
     return `
-      ${head({ icon: 'activity', eyebrow: 'NPRA new products approved', title: 'Overview',
-        lede: `Watching <a href="${esc(s.source_url)}" target="_blank" rel="noopener">NPRA's monthly approval lists</a> from DCA404 and storing every row.`,
-        actions: `<button class="btn" type="button" data-action="refresh">Refresh</button>
-          <button class="btn btn-primary" type="button" data-action="extract">Run extraction now</button>` })}
+      ${head({ icon: 'activity', eyebrow: 'NPRA approved products tracker', title: 'Overview',
+        lede: `After each monthly meeting, Malaysia's drug regulator (NPRA) publishes a PDF listing the medicines and health products it approved. This tool collects every list since January 2025, turns them into a searchable table, and checks for new ones automatically.`,
+        actions: '<button class="btn btn-primary" type="button" data-action="extract">Check for new lists now</button>' })}
       <div class="wrap page">
       <div class="banner ${s.health}" role="status"><span class="dot" aria-hidden="true"></span>
-        <div><strong>${title}</strong><p>${esc(msg)}${last && (last.status === 'failed' || last.status === 'crashed') ? ` <a href="#/runs/${last.id}">View run #${last.id}</a>` : ''}</p></div></div>
+        <div><strong>${title}</strong><p>${esc(msg)}${last && s.health === 'attention' ? ` <a href="#/runs/${last.id}">See what happened</a>` : ''}</p></div></div>
+
       <ul class="facts">
-        <li><span>Documents stored</span><b>${num(t.documents)}</b></li>
-        <li><span>Approval rows</span><b>${num(t.approvals)}</b></li>
-        <li><span>Registration numbers</span><b>${num(t.reg_nos)}</b></li>
-        <li><span>Latest document</span><b>${doc ? `<a href="#/documents/${doc.dca_no}">DCA${doc.dca_no}</a> · ${day(doc.meeting_date)}` : '–'}</b></li>
-        <li><span>Runs recorded</span><b>${num(t.runs)}</b></li>
+        <li><span>Monthly lists collected</span><b>${num(t.documents)}</b></li>
+        <li><span>Product approvals</span><b>${num(t.approvals)}</b></li>
+        <li><span>Covering</span><b>${first ? `${monthYear(first.meeting_date)} – ${monthYear(latest?.meeting_date)}` : '–'}</b></li>
+        <li><span>Latest list</span><b>${latest ? `<a href="#/documents/${latest.dca_no}">${esc(listName(latest.dca_no, latest.meeting_date))}</a>` : '–'}</b></li>
       </ul>
-      <div class="grid2">
-        <section class="section"><header><div><h2>Recent runs</h2></div><a href="#/runs">All runs</a></header>
-          ${runsTable(runs, { compact: true })}</section>
-        <section class="section"><header><div><h2>Recent warnings and errors</h2></div><a href="#/logs?level=problems">All logs</a></header>
-          <div class="card">${s.recent_problems.length ? logRows(s.recent_problems, { showRun: true }) : '<p class="empty">None recorded.</p>'}</div></section>
-      </div></div>`;
+
+      ${detail ? `
+      <section class="section"><header><div><h2>Latest list: ${esc(listName(detail.dca_no, detail.meeting_date))}</h2>
+          <p>Approved at NPRA's meeting on ${day(detail.meeting_date)}: ${plural(detail.row_count, 'product')} in total.</p></div>
+          <a href="#/documents/${detail.dca_no}">Open this list</a></header>
+        <div class="chips">${detail.by_status.map((b) => `<a class="chip" href="#/approvals?dca=${detail.dca_no}&status=${b.status}"><b>${num(b.n)}</b>${esc(typeLabel(b.status).toLowerCase())}${b.n === 1 ? '' : 's'}</a>`).join('')}</div>
+        ${newest?.rows.length ? `
+        <h3 class="sub">Newly approved products</h3>
+        <div class="tw"><table>
+          <thead><tr><th>Product</th><th>Company</th><th>Category</th></tr></thead>
+          <tbody>${newest.rows.map((r) => `<tr class="link" data-href="#/approvals?q=${encodeURIComponent(r.reg_no)}">
+            <td><strong>${esc(r.product_name)}</strong></td><td>${esc(r.holder)}</td><td>${esc(categoryLabel(r.category))}</td></tr>`).join('')}</tbody>
+        </table></div>
+        <p class="more"><a href="#/approvals?dca=${detail.dca_no}&status=NEW_PRODUCT">See all ${num(newest.total)} new products in this list</a></p>` : ''}
+      </section>` : ''}
+
+      <section class="section"><header><div><h2>Recent checks</h2><p>Each check looks at NPRA's page and adds any list it hasn't seen.</p></div><a href="#/runs">All checks</a></header>
+        ${checksTable(recent, { compact: true })}</section>
+      </div>`;
   },
 
   async runs() {
     const runs = await api('api/runs');
-    return `${head({ icon: 'clock', eyebrow: 'Extraction history', title: 'Runs', lede: 'Every time the monitor checked NPRA. Open a run for its documents and full log.' })}
-      <div class="wrap page">${runsTable(runs)}</div>`;
+    return `${head({ icon: 'clock', eyebrow: 'History', title: 'Checks', lede: 'Every time this tool looked at NPRA for new lists, automatically each morning or when someone pressed the button. Open a check to see what it did.' })}
+      <div class="wrap page">${checksTable(runs)}</div>`;
   },
 
   async run(id) {
     const r = await api(`api/runs/${id}`);
     if (r.status === 'running') {
-      // Follow the run live until it finishes.
       const here = location.hash;
       setTimeout(() => { if (location.hash === here) render(); }, 2000);
     }
+    const added = r.documents.filter((d) => d.status === 'ok');
+    const failed = r.documents.filter((d) => d.status !== 'ok');
     return `
-      ${head({ icon: 'clock', eyebrow: '<a href="#/runs">Runs</a> /', title: `Run #${r.id} ${runBadge(r.status)}`, lede: `${when(r.started_at)} · ${ago(r.started_at)}${r.status === 'running' ? ' · updating live' : ''}` })}
-      <div class="wrap page"><div class="card"><dl class="kv">
-        <dt>Started by</dt><dd>${trigger(r.trigger)}</dd>
-        <dt>Started</dt><dd>${when(r.started_at)}</dd>
-        <dt>Finished</dt><dd>${r.finished_at ? when(r.finished_at) : 'Not finished'} ${r.duration_s != null ? `(${dur(r.duration_s)})` : ''}</dd>
-        <dt>Documents listed</dt><dd>${num(r.links_found)}</dd>
-        <dt>New documents</dt><dd>${num(r.new_docs)}</dd>
-        <dt>Rows added</dt><dd>${num(r.rows_inserted)}</dd>
-        <dt>Failures</dt><dd>${num(r.failures)}</dd>
+      ${head({ icon: 'clock', eyebrow: '<a href="#/runs">Checks</a> /', title: `Check from ${esc(when(r.started_at).replace(/^(Today|Yesterday)/, (m) => m.toLowerCase()))} ${resultBadge(r.status)}`,
+        lede: r.status === 'running' ? 'In progress. This page updates by itself.' : esc(checkSummary(r)) })}
+      <div class="wrap page">
+      ${r.status === 'crashed' ? `<div class="errbox"><strong>This check stopped before finishing.</strong> It ${esc(friendlyError(r.error).replace(/^NPRA/, 'found NPRA'))} Nothing already collected was affected. The next check will try again.</div>` : ''}
+      <div class="card"><dl class="kv">
+        <dt>Started</dt><dd>${esc(when(r.started_at))} · ${esc(trigger(r.trigger).toLowerCase())}</dd>
+        <dt>Took</dt><dd>${r.status === 'running' ? 'Still going' : took(r.duration_s)}</dd>
+        <dt>Lists on NPRA's page</dt><dd>${num(r.links_found)}</dd>
+        <dt>New lists added</dt><dd>${r.new_docs ? `${num(r.new_docs)} (${plural(r.rows_inserted, 'product')})` : r.status === 'running' ? '…' : 'None'}</dd>
+        <dt>Problems</dt><dd>${r.failures ? plural(r.failures, "list couldn't be read", "lists couldn't be read") : r.status === 'crashed' ? 'Stopped early' : 'None'}</dd>
       </dl></div>
-      ${r.error ? `<div class="errbox"><strong>Run crashed:</strong> <span class="mono">${esc(r.error)}</span> — the full traceback is in the log below.</div>` : ''}
-      <section class="section"><header><div><h2>Documents processed</h2><p>Stored or failed during this run.</p></div></header>
-        ${r.documents.length ? docsTable(r.documents) : `<div class="card"><p class="note">${r.status === 'running' ? 'Documents appear here as they are stored.' : r.status === 'crashed' ? 'The run stopped before processing any documents.' : r.new_docs ? 'This run predates per-run document tracking; see the Documents page.' : 'Nothing new to process.'}</p></div>`}</section>
-      <section class="section"><header><div><h2>Log</h2><p>${r.logs.length} line(s).</p></div>
-        ${r.logs.length ? `<div class="seg" role="group" aria-label="Log level">
-          <button type="button" data-loglevel="all" aria-pressed="true">All</button>
-          <button type="button" data-loglevel="problems" aria-pressed="false">Warnings and errors</button></div>` : ''}</header>
-        <div class="card" id="runlog">${r.logs.length ? logRows(r.logs) : '<p class="note">No log stored. Runs before log capture was added only kept counts; their output is in the scheduler log on the Logs page.</p>'}</div></section></div>`;
+      ${added.length || failed.length ? `
+      <section class="section"><header><div><h2>Lists handled in this check</h2></div></header>
+        ${listsTable(r.documents)}</section>` : ''}
+      <section class="section">
+        ${tech(`Technical log (${r.logs.length} ${r.logs.length === 1 ? 'line' : 'lines'})`,
+          r.logs.length ? techLog(r.logs, { open: r.status === 'crashed' }) : '<p class="note">No log was kept for this check (it ran before logging was added).</p>',
+          r.status === 'running' || r.status === 'crashed')}
+      </section></div>`;
   },
 
   async documents() {
-    const docs = await api('api/documents');
-    return `${head({ icon: 'file', eyebrow: 'Source PDFs', title: 'Documents', lede: 'One PDF per PBKD meeting, newest first. Open one to see what was extracted from it.' })}
-      <div class="wrap page">${docsTable(docs, Math.max(...docs.map((d) => d.row_count || 0)))}</div>`;
+    const docs = listIndex = await api('api/documents');
+    return `${head({ icon: 'file', eyebrow: 'Source', title: 'Monthly lists', lede: 'One PDF from NPRA per approval meeting, newest first. Open a list to see its products.' })}
+      <div class="wrap page">${listsTable(docs, { bars: true })}</div>`;
   },
 
   async document(dca) {
     const d = await api(`api/documents/${dca}`);
+    const name = listName(d.dca_no, d.meeting_date);
     return `
-      ${head({ icon: 'file', eyebrow: '<a href="#/documents">Documents</a> /', title: `DCA${d.dca_no} ${docBadge(d.status)}`,
-        lede: `PBKD meeting ${day(d.meeting_date)} · ${num(d.row_count)} rows over ${num(d.pages)} pages`,
-        actions: `${d.pdf_available ? `<a class="btn btn-primary" href="files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open stored PDF</a>` : ''}
-          <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">Source on NPRA</a>
-          <button class="btn" type="button" data-action="extract" data-dca="${d.dca_no}">Re-extract</button>` })}
+      ${head({ icon: 'file', eyebrow: '<a href="#/documents">Monthly lists</a> /', title: esc(name),
+        lede: `Approved at NPRA's meeting on ${day(d.meeting_date)} · ${plural(d.row_count, 'product')} · reference ${ref(d.dca_no)}`,
+        actions: `${d.pdf_available ? `<a class="btn btn-primary" href="files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open the original PDF</a>` : ''}
+          <a class="btn${d.pdf_available ? '' : ' btn-primary'}" href="${esc(d.url)}" target="_blank" rel="noopener">View on NPRA's website</a>
+          <button class="btn" type="button" data-action="extract" data-dca="${d.dca_no}">Download again</button>` })}
       <div class="wrap page">
-      ${d.error ? `<div class="errbox"><strong>Last attempt failed:</strong> ${esc(d.error)}</div>` : ''}
+      ${d.status !== 'ok' ? `<div class="errbox"><strong>This list couldn't be read yet.</strong> ${esc(friendlyError(d.error))}</div>` : ''}
       <div class="grid2">
-        <div class="card"><dl class="kv">
-          <dt>Link text</dt><dd>${esc(d.label)}</dd>
-          <dt>Processed</dt><dd>${when(d.processed_at)}${d.run_id ? ` · <a href="#/runs/${d.run_id}">run #${d.run_id}</a>` : ''}</dd>
-          <dt>Stored file</dt><dd class="mono">${esc(d.pdf_path || '–')}</dd>
-          <dt>SHA-256</dt><dd class="mono">${esc(d.sha256 || '–')}</dd>
-        </dl></div>
-        <div class="card"><div class="bars"><h2>By status</h2>${bars(d.by_status, 'status', (v) => v.replace(/_/g, ' '))}</div></div>
+        <div class="card"><div class="bars"><h2>What's in this list</h2>${bars(d.by_status, 'status', typeLabel, (v) => TYPE_HELP[v] || '')}</div></div>
+        <div class="card"><div class="bars"><h2>Top categories</h2>${bars(d.by_category.slice(0, 6), 'category', categoryLabel)}
+          ${d.by_category.length > 6 ? `<p class="more">and ${plural(d.by_category.length - 6, 'more category', 'more categories')}</p>` : ''}</div></div>
       </div>
-      <section class="section"><header><div><h2>By category</h2></div></header>
-        <div class="card"><div class="bars">${bars(d.by_category, 'category')}</div></div></section>
-      <section class="section"><header><div><h2>Extracted rows</h2><p>Click a row to see the text exactly as it appeared in the PDF.</p></div></header>
-        <div id="explorer" data-dca="${d.dca_no}"></div></section></div>`;
+      <section class="section"><header><div><h2>Products in this list</h2><p>Click a product for its full details.</p></div></header>
+        <div id="explorer" data-dca="${d.dca_no}"></div></section>
+      <section class="section">${tech('Technical details', `<dl class="kv">
+          <dt>NPRA reference</dt><dd>DCA${d.dca_no} (link text "${esc(d.label)}")</dd>
+          <dt>Collected</dt><dd>${esc(when(d.processed_at))}${d.run_id ? ` in <a href="#/runs/${d.run_id}">this check</a>` : ''}</dd>
+          <dt>Saved file</dt><dd class="mono">${esc(d.pdf_path || '–')}</dd>
+          <dt>Fingerprint (SHA-256)</dt><dd class="mono">${esc(d.sha256 || '–')}</dd>
+          <dt>Pages</dt><dd>${num(d.pages)}</dd></dl>`)}</section>
+      </div>`;
   },
 
   async approvals() {
-    return `${head({ icon: 'table', eyebrow: 'Extracted data', title: 'Approvals', lede: 'Every row extracted from every document. Search by registration number, product, holder or manufacturer.' })}
+    return `${head({ icon: 'pill', eyebrow: 'All monthly lists', title: 'Products', lede: 'Every product approval from every list. Search by product name, company or registration number (it starts with MAL).' })}
       <div class="wrap page"><div id="explorer"></div></div>`;
   },
 
   async logs() {
-    return `${head({ icon: 'terminal', eyebrow: 'Diagnostics', title: 'Logs', lede: 'Everything the monitor logged, newest first, including parser warnings and full tracebacks.' })}
-      <div class="wrap page"><div class="filters">
-        <div class="seg" role="group" aria-label="Log level">
-          <button type="button" data-lv="" aria-pressed="false">All</button>
-          <button type="button" data-lv="problems" aria-pressed="false">Warnings and errors</button>
-          <button type="button" data-lv="ERROR" aria-pressed="false">Errors</button></div>
-      </div>
-      <div class="card" id="logs"><p class="empty">Loading…</p></div>
-      <section class="section"><header><div><h2>Scheduler log</h2><p>Last 200 lines of <code>data/monitor.log</code>, written by the launchd job. Shows problems that happen before Python starts.</p></div>
-        <button class="btn" type="button" data-action="reload-sched">Reload</button></header>
-        <pre class="plain" id="sched">Loading…</pre></section></div>`;
+    return `${head({ icon: 'alert', eyebrow: 'Health', title: 'Issues', lede: 'Problems this tool ran into while collecting lists, newest first. Most fix themselves on the next check.' })}
+      <div class="wrap page">
+        <div id="issues"><p class="empty">Loading…</p></div>
+        <section class="section">${tech('Technical log (everything recorded)', '<div class="filters"><div class="seg" role="group" aria-label="Show"><button type="button" data-lv="" aria-pressed="true">Everything</button><button type="button" data-lv="problems" aria-pressed="false">Warnings and errors</button></div></div><div class="card" id="logs"><p class="empty">Loading…</p></div>')}</section>
+        <section class="section">${tech('Background job output (data/monitor.log)', '<pre class="plain" id="sched">Loading…</pre><p class="note">The daily automatic check writes here, including problems that happen before the tool itself starts.</p>')}</section>
+      </div>`;
   },
 };
 
-/** compact: the narrower overview card drops "By" and "Listed"; the Runs page shows all. */
-function runsTable(runs, { compact = false } = {}) {
-  if (!runs.length) return '<div class="card"><p class="empty">No runs yet.</p></div>';
+function checksTable(runs, { compact = false } = {}) {
+  if (!runs.length) return '<div class="card"><p class="empty">No checks yet.</p></div>';
   return `<div class="tw"><table>
-    <thead><tr><th>Run</th><th>Started</th>${compact ? '' : '<th>By</th>'}<th>Duration</th>${compact ? '' : '<th>Listed</th>'}<th>New</th><th>Rows</th><th>Issues</th><th>Status</th></tr></thead>
+    <thead><tr><th>When</th>${compact ? '' : '<th>Started</th>'}<th>Result</th><th>What happened</th>${compact ? '' : '<th>Took</th>'}</tr></thead>
     <tbody>${runs.map((r) => `<tr class="link" data-href="#/runs/${r.id}">
-      <td class="nw"><a href="#/runs/${r.id}">#${r.id}</a></td>
-      <td class="nw">${when(r.started_at)}</td>${compact ? '' : `<td class="nw">${trigger(r.trigger)}</td>`}<td class="n">${dur(r.duration_s)}</td>
-      ${compact ? '' : `<td class="n">${num(r.links_found)}</td>`}<td class="n">${num(r.new_docs)}</td><td class="n">${num(r.rows_inserted)}</td>
-      <td class="n">${r.problems ? `<span class="badge b-warn">${r.problems}</span>` : (r.log_lines ? '0' : '<span title="No log stored for this run">–</span>')}</td>
-      <td>${runBadge(r.status)}</td></tr>`).join('')}</tbody></table></div>`;
+      <td class="nw"><a href="#/runs/${r.id}">${esc(when(r.started_at))}</a></td>
+      ${compact ? '' : `<td class="nw">${esc(trigger(r.trigger))}</td>`}
+      <td>${resultBadge(r.status)}</td>
+      <td>${esc(checkSummary(r))}${r.problems && r.status === 'ok' ? ` <span class="badge b-warn" title="Warnings recorded; open the check for details">${plural(r.problems, 'note')}</span>` : ''}</td>
+      ${compact ? '' : `<td class="nw">${took(r.duration_s)}</td>`}</tr>`).join('')}</tbody></table></div>`;
 }
 
-function docsTable(docs, max) {
+function listsTable(docs, { bars: withBars = false } = {}) {
+  const max = Math.max(1, ...docs.map((d) => d.row_count || 0));
   return `<div class="tw"><table>
-    <thead><tr><th>Document</th><th>Meeting</th><th>Rows</th><th>Status</th><th>Processed</th>${max ? '<th>SHA-256</th>' : ''}</tr></thead>
+    <thead><tr><th>List</th><th>Meeting date</th><th>Products</th><th>Status</th></tr></thead>
     <tbody>${docs.map((d) => `<tr class="link" data-href="#/documents/${d.dca_no}">
-      <td class="nw"><a href="#/documents/${d.dca_no}">DCA${d.dca_no}</a></td>
+      <td class="nw"><a href="#/documents/${d.dca_no}">${esc(listName(d.dca_no, d.meeting_date))}</a> ${ref(d.dca_no)}</td>
       <td class="nw">${day(d.meeting_date)}</td>
-      <td class="n">${num(d.row_count)}${max ? `<span class="inbar" style="width:${Math.round((d.row_count || 0) / max * 80)}px"></span>` : ''}</td>
-      <td>${docBadge(d.status)}${d.error ? `<div style="color:var(--danger);font-size:12px">${esc(d.error)}</div>` : ''}</td>
-      <td class="nw">${when(d.processed_at)}</td>
-      ${max ? `<td><span class="tag">${esc(d.sha_short || '')}</span></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
+      <td class="nw">${num(d.row_count)}${withBars ? `<span class="inbar" style="width:${Math.round((d.row_count || 0) / max * 90)}px"></span>` : ''}</td>
+      <td>${d.status === 'ok' ? '<span class="badge b-ok">Collected</span>' : `<span class="badge b-bad">Couldn't read</span><div class="err-line">${esc(friendlyError(d.error))}</div>`}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
-// ---------- approvals explorer (Approvals page and inside a document) ----------
+// ---------- product search (Products page, and inside a list) ----------
 let facetsCache = null;
 async function mountExplorer(el, params) {
   const fixedDca = el.dataset.dca ? Number(el.dataset.dca) : null;
@@ -293,10 +383,10 @@ async function mountExplorer(el, params) {
   const opt = (list, cur, label) => list.map((f) => `<option value="${esc(f.value)}" ${String(f.value) === String(cur) ? 'selected' : ''}>${esc(label(f))}</option>`).join('');
   el.innerHTML = `
     <form class="filters" role="search">
-      <label>Search<input type="search" name="q" value="${esc(st.q)}" placeholder="MAL…, product, holder…"></label>
-      ${fixedDca ? '' : `<label>Document<select name="dca"><option value="">All documents</option>${opt(facets.documents, st.dca, (f) => `DCA${f.value} · ${day(f.meeting_date)}`)}</select></label>`}
-      <label>Status<select name="status"><option value="">Any status</option>${opt(facets.statuses, st.status, (f) => `${f.value} (${num(f.n)})`)}</select></label>
-      <label>Category<select name="category"><option value="">Any category</option>${opt(facets.categories, st.category, (f) => `${f.value} (${num(f.n)})`)}</select></label>
+      <label>Search<input type="search" name="q" value="${esc(st.q)}" placeholder="Product, company or MAL number"></label>
+      ${fixedDca ? '' : `<label>Monthly list<select name="dca"><option value="">All lists</option>${opt(facets.documents, st.dca, (f) => listName(f.value, f.meeting_date))}</select></label>`}
+      <label>Type of approval<select name="status"><option value="">Any type</option>${opt(facets.statuses, st.status, (f) => `${typeLabel(f.value)} (${num(f.n)})`)}</select></label>
+      <label>Category<select name="category"><option value="">Any category</option>${opt(facets.categories, st.category, (f) => `${categoryLabel(f.value)} (${num(f.n)})`)}</select></label>
       <button class="btn" type="reset">Clear</button>
     </form>
     <div id="results"><p class="empty">Loading…</p></div>`;
@@ -311,22 +401,31 @@ async function mountExplorer(el, params) {
     let data;
     try { data = await api(`api/approvals?${qs}`); } catch (e) { results.innerHTML = `<div class="errbox">${esc(e.message)}</div>`; return; }
     const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+    const from = data.total ? (data.page - 1) * data.page_size + 1 : 0;
+    const to = Math.min(data.total, data.page * data.page_size);
+    const cols = fixedDca ? 6 : 7;
     results.innerHTML = `
       <div class="tw"><table>
-        <thead><tr>${fixedDca ? '' : '<th>Doc</th>'}<th>Row</th><th>Reg. no.</th><th>Product</th><th>Holder</th><th>Manufacturer</th><th>Status</th><th>Category</th><th>Registered</th><th>Expiry</th></tr></thead>
+        <thead><tr><th>Product</th><th>Type of approval</th><th>Company (holder)</th><th>Category</th><th>Registration no.</th>${fixedDca ? '' : '<th>List</th>'}<th>Valid until</th></tr></thead>
         <tbody>${data.rows.length ? data.rows.map((r) => `
           <tr class="link" data-row="${r.id}" aria-expanded="false">
-            ${fixedDca ? '' : `<td class="nw"><a href="#/documents/${r.dca_no}">DCA${r.dca_no}</a></td>`}
-            <td class="n">${r.row_no}</td><td class="nw mono">${esc(r.reg_no)}</td><td>${esc(r.product_name)}</td>
-            <td>${esc(r.holder)}</td><td>${esc(r.manufacturer)}</td><td><span class="tag">${esc(r.status)}</span></td>
-            <td>${esc(r.category)}</td><td class="nw">${esc(r.register_date || '–')}</td><td class="nw">${esc(r.expiry_date || '–')}</td></tr>
-          <tr hidden data-detail="${r.id}"><td class="detail" colspan="${fixedDca ? 9 : 10}"><dl class="kv" style="padding:0">
-            <dt>PDF text: status</dt><dd>${esc(r.status_raw)}</dd>
-            <dt>PDF text: category</dt><dd>${esc(r.category_raw)}</dd>
-            <dt>PDF text: dates</dt><dd class="mono">${esc(r.register_date_raw)} → ${esc(r.expiry_date_raw)}</dd>
-            <dt>PDF page</dt><dd>${r.page}${r.ref_no ? ` · Ref. no. <span class="mono">${esc(r.ref_no)}</span>` : ''}</dd>
-          </dl></td></tr>`).join('') : `<tr><td colspan="10" class="empty">No rows match.</td></tr>`}</tbody></table></div>
-      <div class="pager"><span>${num(data.total)} row(s) · page ${data.page} of ${pages}</span>
+            <td><strong>${esc(r.product_name)}</strong></td>
+            <td><span class="badge ${r.status === 'NEW_PRODUCT' ? 'b-ok' : 'b-info'}">${esc(typeLabel(r.status))}</span></td>
+            <td>${esc(r.holder)}</td><td>${esc(categoryLabel(r.category))}</td>
+            <td class="nw mono">${esc(r.reg_no)}</td>
+            ${fixedDca ? '' : `<td class="nw"><a href="#/documents/${r.dca_no}">${esc(listName(r.dca_no, (facets.documents.find((f) => f.value === r.dca_no) || {}).meeting_date))}</a></td>`}
+            <td class="nw">${r.expiry_date ? day(r.expiry_date) : '–'}</td></tr>
+          <tr hidden data-detail="${r.id}"><td class="detail" colspan="${cols}"><dl class="kv">
+            <dt>Product</dt><dd>${esc(r.product_name)}</dd>
+            <dt>Type of approval</dt><dd>${esc(typeLabel(r.status))}${TYPE_HELP[r.status] ? `: ${esc(TYPE_HELP[r.status].toLowerCase())}` : ''}</dd>
+            <dt>Registration holder</dt><dd>${esc(r.holder)}</dd>
+            <dt>Manufacturer</dt><dd>${esc(r.manufacturer)}</dd>
+            <dt>Category</dt><dd>${esc(categoryLabel(r.category))}</dd>
+            <dt>Registered</dt><dd>${r.register_date ? day(r.register_date) : '–'}, valid until ${r.expiry_date ? day(r.expiry_date) : '–'}</dd>
+            <dt>Where it appears</dt><dd>Item ${r.row_no} on page ${r.page} of the ${fixedDca ? 'original PDF' : `<a href="#/documents/${r.dca_no}">original list</a>`}</dd>
+            <dt>Exactly as written in the PDF</dt><dd class="raw">Status "${esc(r.status_raw)}" · category "${esc(r.category_raw)}" · dates "${esc(r.register_date_raw)}" to "${esc(r.expiry_date_raw)}"${r.ref_no ? ` · ref. ${esc(r.ref_no)}` : ''}</dd>
+          </dl></td></tr>`).join('') : `<tr><td colspan="${cols}" class="empty">No products match. Try fewer words, or clear the filters.</td></tr>`}</tbody></table></div>
+      <div class="pager"><span>${data.total ? `Showing ${num(from)}–${num(to)} of ${plural(data.total, 'product')}` : ''}</span>
         <button class="btn" type="button" data-page="${st.page - 1}" ${st.page <= 1 ? 'disabled' : ''}>Previous</button>
         <button class="btn" type="button" data-page="${st.page + 1}" ${st.page >= pages ? 'disabled' : ''}>Next</button></div>`;
   }
@@ -350,25 +449,37 @@ async function mountExplorer(el, params) {
   await load();
 }
 
-async function mountLogs(params) {
-  const box = document.getElementById('logs');
+// ---------- issues page ----------
+async function mountIssues() {
+  const box = document.getElementById('issues');
+  try {
+    const rows = await api('api/logs?level=problems&limit=200');
+    box.innerHTML = rows.length ? `<div class="issues">${rows.map((l) => `
+      <article class="issue ${l.level === 'WARNING' ? 'minor' : 'major'}">
+        <div><strong>${l.level === 'WARNING' ? 'Note' : 'Problem'}: ${esc(friendlyError(l.message).replace(/^./, (c) => c.toUpperCase()))}</strong>
+          <p>${esc(when(l.ts))} · <a href="#/runs/${l.run_id}">open that check</a></p></div>
+        ${tech('Technical message', `<p class="mono raw">${esc(l.message)}</p>${l.traceback ? `<pre>${esc(l.traceback)}</pre>` : ''}`)}
+      </article>`).join('')}</div>`
+      : `<div class="banner healthy"><span class="dot" aria-hidden="true"></span><div><strong>No issues</strong><p>Every check so far has worked without problems.</p></div></div>`;
+  } catch (e) { box.innerHTML = `<div class="errbox">${esc(e.message)}</div>`; }
+
+  const logBox = document.getElementById('logs');
   const btns = [...document.querySelectorAll('[data-lv]')];
-  let level = params.get('level') ?? 'problems';
-  async function load() {
+  let level = '';
+  async function loadLog() {
     btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lv === level)));
-    setQuery('/logs', { level });
     try {
       const rows = await api(`api/logs?limit=500${level ? `&level=${level}` : ''}`);
-      box.innerHTML = rows.length ? logRows(rows, { showRun: true }) : '<p class="empty">Nothing at this level. Runs recorded before log capture was added have no stored log.</p>';
-    } catch (e) { box.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+      logBox.innerHTML = techLog(rows, { showRun: true });
+    } catch (e) { logBox.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
   }
-  btns.forEach((b) => b.addEventListener('click', () => { level = b.dataset.lv; load(); }));
-  await Promise.all([load(), loadSched()]);
-}
-async function loadSched() {
-  const el = document.getElementById('sched');
-  try { const t = await api('api/scheduler-log?lines=200'); el.textContent = t || '(empty: the scheduled job has not run yet)'; el.scrollTop = el.scrollHeight; }
-  catch (e) { el.textContent = e.message; }
+  btns.forEach((b) => b.addEventListener('click', () => { level = b.dataset.lv; loadLog(); }));
+  const sched = document.getElementById('sched');
+  const loadSched = async () => {
+    try { sched.textContent = (await api('api/scheduler-log?lines=200')) || '(nothing yet: the automatic check has not run on this computer)'; }
+    catch (e) { sched.textContent = e.message; }
+  };
+  await Promise.all([loadLog(), loadSched()]);
 }
 
 // ---------- router ----------
@@ -379,34 +490,25 @@ async function render() {
     if (a.dataset.route === section) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  if (!listIndex) await loadLists();
   const view = id && section === 'runs' ? () => views.run(id) : id && section === 'documents' ? () => views.document(id) : views[section];
-  if (!view) { main.innerHTML = '<div class="wrap page"><h1>Not found</h1></div>'; return; }
+  if (!view) { main.innerHTML = '<div class="wrap page"><h1>Page not found</h1><p><a href="#/">Back to the overview</a></p></div>'; return; }
   try {
     main.innerHTML = await view();
   } catch (e) {
-    main.innerHTML = `<div class="wrap page"><div class="errbox"><strong>Could not load this page.</strong> ${esc(e.message)}</div></div>`;
+    main.innerHTML = `<div class="wrap page"><div class="errbox"><strong>This page couldn't load.</strong> Try again in a moment. ${tech('Technical message', `<p class="mono">${esc(e.message)}</p>`)}</div></div>`;
     return;
   }
-  document.title = `${main.querySelector('h1')?.textContent.trim() || 'NPRA Monitor'} · NPRA Monitor`;
+  document.title = `${main.querySelector('h1')?.textContent.replace(/\s+/g, ' ').trim() || 'NPRA Monitor'} · NPRA Monitor`;
   const ex = document.getElementById('explorer');
   if (ex) await mountExplorer(ex, params);
-  if (section === 'logs') await mountLogs(params);
-  syncExtractButtons();
+  if (section === 'logs') await mountIssues();
+  syncCheckButtons();
 }
 
 main.addEventListener('click', (e) => {
-  if (e.target.closest('[data-action="refresh"]')) { render(); return; }
   const ex = e.target.closest('[data-action="extract"]');
-  if (ex) { if (!ex.disabled) startExtraction(ex); return; }
-  if (e.target.closest('[data-action="reload-sched"]')) { loadSched(); return; }
-  const lvl = e.target.closest('[data-loglevel]');
-  if (lvl) {
-    lvl.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === lvl)));
-    document.querySelectorAll('#runlog .row').forEach((row) => {
-      row.hidden = lvl.dataset.loglevel === 'problems' && row.classList.contains('INFO');
-    });
-    return;
-  }
+  if (ex) { if (!ex.disabled) startCheck(ex); return; }
   const tr = e.target.closest('tr[data-href]');
   if (tr && !e.target.closest('a')) location.hash = tr.dataset.href;
 });
@@ -415,10 +517,14 @@ async function scheduleNote() {
   try {
     const s = await api('api/summary');
     const sc = s.schedule;
-    document.getElementById('schedule-note').innerHTML = sc.installed && sc.readable
-      ? `Daily at <b>${sc.time}</b> · next ${ago(sc.next_run)}`
-      : 'Not scheduled on this machine';
-  } catch { /* summary failure is shown on the page itself */ }
+    let text = 'Automatic checks are off on this computer';
+    if (sc.installed && sc.readable) {
+      const [h, m] = sc.time.split(':').map(Number);
+      const t = new Date(2000, 0, 1, h, m).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase();
+      text = `Checks automatically every day at <b>${t}</b>`;
+    }
+    document.getElementById('schedule-note').innerHTML = text;
+  } catch { /* shown on the page itself */ }
 }
 
 window.addEventListener('hashchange', () => { render(); main.focus({ preventScroll: true }); window.scrollTo(0, 0); });

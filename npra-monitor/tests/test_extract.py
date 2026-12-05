@@ -85,7 +85,7 @@ def test_one_at_a_time(env):
     client = make()
     assert client.post("/api/extract", json={}, headers=HDR).status_code == 202
     second = client.post("/api/extract", json={}, headers=HDR)
-    assert second.status_code == 409 and "still running" in second.json()["detail"]
+    assert second.status_code == 409 and "already running" in second.json()["detail"]
     spawned[0].finished()
     assert client.post("/api/extract", json={}, headers=HDR).status_code == 202
 
@@ -96,7 +96,7 @@ def test_waits_for_a_scheduled_run_in_progress(env):
     conn.execute("INSERT INTO runs (started_at, note) VALUES (?, 'scheduled')", (db.now(),))
     conn.commit()
     r = make().post("/api/extract", json={}, headers=HDR)
-    assert r.status_code == 409 and "scheduled" in r.json()["detail"]
+    assert r.status_code == 409 and "automatic daily check" in r.json()["detail"]
     assert spawned == []
 
 

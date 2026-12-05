@@ -33,34 +33,38 @@ python3 -m venv .venv
 .venv/bin/python -m npra web        # http://127.0.0.1:8050, opens in your browser
 ```
 
-A local website over the database (FastAPI + one static page). It only reads the
-database itself, so it can stay open while the scheduled job runs.
+A local website over the database (FastAPI + one static page), written for
+non-technical readers: it talks about monthly lists, products and checks rather than
+documents, rows and runs. The technical detail (DCA numbers, file hashes, log lines,
+tracebacks) is still there, under "Technical details" sections. The dashboard only
+reads the database itself, so it can stay open while the scheduled job runs.
 
-**Manual extraction.** *Run extraction now* (Overview) checks NPRA immediately, and
-*Re-extract* (on a document) downloads and re-parses that one PDF, e.g. after a parser
-fix. Either starts `npra run` as a separate process, the same command the daily job
-uses, and opens that run's page, which updates live until it finishes. Guards:
+- **Overview:** a plain explanation of what the tool does, whether everything is up to
+  date, totals, and the latest monthly list: how many new products, renewals, new
+  license holders and new manufacturing sites it has, plus its newly approved products.
+- **Products:** search every approval by product name, company or registration number,
+  and filter by list, type of approval and category. Click a product for its details
+  and the text exactly as written in the PDF.
+- **Monthly lists:** one per NPRA meeting ("November 2026 list", with the DCA number as
+  a small reference), each with a breakdown, its products, and links to the original PDF.
+- **Checks:** every time the tool looked for new lists, in plain words ("Added 1 list ·
+  532 products", "No new lists"), with the technical log one click away.
+- **Issues:** problems explained in one sentence each, with the technical message and
+  the background job's output (`data/monitor.log`) under "Technical details".
 
-- one run at a time, including a scheduled run already in progress (`409`);
+**Checking on demand.** *Check for new lists now* (Overview) checks NPRA immediately,
+and *Download again* (on a monthly list) downloads and re-reads that one PDF, e.g.
+after a parser fix. Either starts `npra run` as a separate process, the same command
+the daily job uses, and opens that check's page, which updates live until it finishes.
+Guards:
+
+- one check at a time, including the automatic daily one (`409`);
 - the request must carry `X-Requested-With: npra-dashboard`, so another website open
   in the browser can't trigger it (`403`);
-- if Playwright's Chromium isn't installed, it says so instead of starting a run that
+- if Playwright's Chromium isn't installed, it says so instead of starting a check that
   would crash (`503`).
 
-Every run records how it was started (`scheduled`, `manual` or `cli`) and the Runs
-page shows it.
-
-- **Overview:** health (healthy / needs attention / no recent run), totals, the next
-  scheduled run, recent runs and recent warnings or errors.
-- **Runs:** the extraction history. Each run shows how it was started, its duration, what it found, the
-  documents it stored or failed, and its full log, including tracebacks.
-- **Documents:** every PDF with meeting date, row count, hash, a link to the stored
-  PDF and to NPRA, a breakdown by status and category, and its extracted rows.
-- **Approvals:** search and filter all rows (registration no., product, holder,
-  manufacturer, document, status, category). Click a row for the text as it appeared
-  in the PDF and the page it came from.
-- **Logs:** everything the monitor logged across runs, filterable by level, plus the
-  tail of `data/monitor.log` for failures that happen before Python starts.
+Every check records how it was started (automatic, manual or command line).
 
 Each run's log lines are saved in the `run_logs` table. A crash closes the run with
 its error and full traceback, so it shows on the dashboard instead of only in a
@@ -75,7 +79,7 @@ load and changes nothing.
 It runs locally on a Mac, scheduled with **launchd** (macOS's scheduler):
 
 ```bash
-scripts/schedule.sh install     # daily at 08:17 (NPRA_HOUR / NPRA_MINUTE to change)
+scripts/schedule.sh install     # daily at 12:00 noon (NPRA_HOUR / NPRA_MINUTE to change)
 scripts/schedule.sh run-now     # trigger it immediately
 scripts/schedule.sh status      # loaded? last exit code?
 scripts/schedule.sh uninstall

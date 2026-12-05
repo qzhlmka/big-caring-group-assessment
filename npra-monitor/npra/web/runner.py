@@ -91,14 +91,16 @@ class ExtractionRunner:
     def start(self, dca: Optional[int] = None) -> dict:
         with self._lock:
             if self._proc is not None and self._proc.poll() is None:
-                raise ExtractionError(409, "An extraction started from the dashboard is still running.")
+                raise ExtractionError(409, "A check is already running. It usually takes under a minute.")
             other = self._unfinished_run()
             if other:
-                raise ExtractionError(409, f"Run #{other['id']} ({other['note'] or 'cli'}) is still in progress.")
+                who = {"scheduled": "The automatic daily check", "manual": "A check started from this page"
+                       }.get(other["note"], "A check started from the command line")
+                raise ExtractionError(409, f"{who} is already running. Try again in a minute.")
             if not self._browser_ok:
                 if not self._browser_check():
-                    raise ExtractionError(503, "Playwright's Chromium is not installed on this machine. "
-                                               "Run: python -m playwright install chromium")
+                    raise ExtractionError(503, "This computer isn't set up to download from NPRA yet. "
+                                               "Ask whoever set it up to run: python -m playwright install chromium")
                 self._browser_ok = True
 
             before = self._max_run_id()
@@ -121,9 +123,9 @@ class ExtractionRunner:
                 time.sleep(0.2)
             if run_id is None:
                 code = self._proc.poll()
-                raise ExtractionError(500, "The extraction did not start"
+                raise ExtractionError(500, "The check couldn't start"
                                       + (f" (exit code {code})" if code is not None else "")
-                                      + ". See data/monitor.log on the Logs page.")
+                                      + ". The Issues page has the technical details.")
             self._current["run_id"] = run_id
             threading.Thread(target=self._after_exit, args=(self._proc, run_id), daemon=True).start()
             return {"run_id": run_id, "dca": dca}
