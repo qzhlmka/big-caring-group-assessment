@@ -1,5 +1,14 @@
 export type ConsultationType = 'chat' | 'video';
-export type ConsultationStatus = 'scheduled' | 'completed';
+/** needs_review: held by red-flag triage until a nurse decides; redirected: referred to emergency care. */
+export type ConsultationStatus = 'scheduled' | 'completed' | 'needs_review' | 'redirected';
+
+export interface Triage {
+  flags: string[];
+  review: 'held' | 'cleared' | 'redirected' | null;
+  note: string | null;
+  reviewed_at: string | null;
+  advice: string;
+}
 
 export interface Patient {
   id: string;
@@ -33,6 +42,7 @@ export interface Consultation {
   reason: string;
   created_at: string;
   status: ConsultationStatus;
+  triage: Triage | null;
   doctor: { id: string; name: string; specialty: string };
 }
 

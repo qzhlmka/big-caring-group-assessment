@@ -22,6 +22,21 @@
     </div>
   </div>
 
+  @if (held(); as c) {
+    <section class="held" role="alert" aria-labelledby="held-title">
+      <h3 id="held-title" tabindex="-1">Please check: this may need urgent care</h3>
+      <p class="held-why">You mentioned {{ c.triage?.flags?.join(', ') }}.</p>
+      <p class="held-advice">{{ c.triage?.advice }}</p>
+      <a class="btn btn-danger" href="tel:999">Call 999</a>
+      <div class="held-next">
+        <h4>What happens to your booking</h4>
+        <p>It isn't confirmed yet. A nurse will review your symptoms first and either confirm the online
+          consultation or advise you to get emergency care. You'll see it as
+          <strong>"Awaiting nurse review"</strong> in My Consultations.</p>
+      </div>
+      <button class="btn btn-ghost done" type="button" (click)="acknowledgeHeld()">I understand, close</button>
+    </section>
+  } @else {
   <form class="form" novalidate (submit)="submit($event)">
     <!-- 1. Type -->
     <fieldset class="step">
@@ -107,4 +122,5 @@
       <p class="secure"><hl-icon name="lock" [size]="13" />Your information is kept confidential.</p>
     </div>
   </form>
+  }
 </aside>

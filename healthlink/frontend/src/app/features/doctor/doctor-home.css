@@ -93,3 +93,19 @@ h3 { font: 700 13px/1.3 var(--font-display); color: var(--ink); margin: 0 0 6px;
   .facts { grid-template-columns: 1fr; }
   .d-actions .btn { inline-size: 100%; }
 }
+
+/* Red-flag triage */
+.review-q { border-color: #efd9a8; background: #fffcf4; }
+.review-q .head-icon { color: #8a5a00; }
+.held-item { border-color: #efd9a8; }
+.held-item.on { border-color: #8a5a00; background: #fff7e6; }
+.q-flags { font-size: 12.5px; font-weight: 600; color: #8a5a00; }
+.triage { margin-top: 18px; padding: 16px; border-radius: var(--radius); background: #fff7e6; border: 1px solid #efd9a8; display: grid; gap: 8px; }
+.triage h3 { color: #8a5a00; }
+.triage p { margin: 0; font-size: 14px; }
+.triage label { font: 700 13px var(--font-display); margin-top: 4px; }
+.triage textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-size: 14px; resize: vertical; }
+.triage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #8f1c12; }
+.triage-done { margin: 14px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--canvas); font-size: 13px; color: var(--ink-2); }

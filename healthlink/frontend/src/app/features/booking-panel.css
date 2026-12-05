@@ -102,3 +102,15 @@ select:focus-visible, textarea:focus-visible { border-color: var(--brand); }
   .sheet { inline-size: 100%; padding: 16px 16px 24px; animation-name: rise; }
   @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 }
+
+/* Red-flag triage: emergency guidance shown instead of a confirmation. */
+.held { margin-top: 18px; padding: 18px; border-radius: var(--radius); background: var(--danger-tint); border: 1px solid #f3c2bd; display: grid; gap: 10px; }
+.held h3 { font: 700 17px/1.3 var(--font-display); color: var(--danger); outline: none; }
+.held p { margin: 0; color: var(--ink); }
+.held-why { font-weight: 600; }
+.btn-danger { background: var(--danger); color: #fff; justify-self: start; text-decoration: none; }
+.btn-danger:hover { background: #8f1c12; }
+.held-next { margin-top: 6px; padding-top: 12px; border-top: 1px solid #f3c2bd; }
+.held-next h4 { margin: 0 0 4px; font: 700 14px/1.3 var(--font-display); }
+.held-next p { font-size: 14px; color: var(--ink-2); }
+.held .done { justify-self: start; border: 1px solid var(--line-strong); background: var(--surface); }

@@ -76,6 +76,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .badge-scheduled { background: var(--brand-tint); color: var(--brand); }
 .badge-completed { background: var(--ok-tint); color: var(--ok); }
+.badge-needs-review { background: #fdf3dc; color: #8a5a00; }
+.badge-redirected { background: var(--danger-tint); color: var(--danger); }
 
 .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; flex: none; }
 

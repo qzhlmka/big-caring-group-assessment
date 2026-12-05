@@ -6,12 +6,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 from .seed import CLINIC_UTC_OFFSET, CLOSE_HOUR, OPEN_HOUR, PATIENT, PATIENTS, SLOT_MINUTES
 from .store import Store, from_iso, status_of, to_iso
+from .triage import EMERGENCY_ADVICE, red_flags
 
 BOOKING_WINDOW_DAYS = 3
 
@@ -42,6 +43,12 @@ class BookingIn(BaseModel):
         return v.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+class ReviewIn(BaseModel):
+    """A clinician's decision on a booking held by red-flag triage."""
+    decision: Literal["cleared", "redirected"]
+    note: str = Field("", max_length=500)
+
+
 DATA_PATH = Path(os.environ.get("HEALTHLINK_DATA", Path(__file__).parent.parent / "data/db.json"))
 
 
@@ -51,7 +58,7 @@ def create_app(data_path: Path = DATA_PATH, now=utcnow) -> FastAPI:
         CORSMiddleware,
         allow_origins=["http://localhost:4200"],
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-Requested-With"],
     )
     store = Store(data_path, now)
 
@@ -105,6 +112,10 @@ def create_app(data_path: Path = DATA_PATH, now=utcnow) -> FastAPI:
             "created_at": c["created_at"], "status": status_of(c, now()),
             "doctor": {"id": c["doctor_id"], "name": doc.get("name"),
                        "specialty": doc.get("specialty")},
+            "triage": ({"flags": c.get("red_flags", []), "review": c.get("review"),
+                        "note": c.get("review_note"), "reviewed_at": c.get("reviewed_at"),
+                        "advice": EMERGENCY_ADVICE}
+                       if c.get("red_flags") else None),
         }
 
     # ---- routes -------------------------------------------------------------
@@ -140,31 +151,44 @@ def create_app(data_path: Path = DATA_PATH, now=utcnow) -> FastAPI:
         return order(rows)
 
     def order(rows: list) -> list:
-        upcoming = sorted((r for r in rows if r["status"] == "scheduled"),
-                          key=lambda r: r["scheduled_at"])
-        past = sorted((r for r in rows if r["status"] == "completed"),
+        """Held for review first, then upcoming (soonest first), then past and
+        referred-elsewhere (most recent first)."""
+        held = sorted((r for r in rows if r["status"] == "needs_review"), key=lambda r: r["scheduled_at"])
+        upcoming = sorted((r for r in rows if r["status"] == "scheduled"), key=lambda r: r["scheduled_at"])
+        past = sorted((r for r in rows if r["status"] in ("completed", "redirected")),
                       key=lambda r: r["scheduled_at"], reverse=True)
-        return upcoming + past
+        return held + upcoming + past
 
     @app.get("/api/consultations")
     def list_consultations():
-        """Upcoming first (soonest at top), then past (most recent at top)."""
-        rows = [consultation_out(c) for c in store.consultations()]
-        upcoming = sorted((r for r in rows if r["status"] == "scheduled"),
-                          key=lambda r: r["scheduled_at"])
-        past = sorted((r for r in rows if r["status"] == "completed"),
-                      key=lambda r: r["scheduled_at"], reverse=True)
-        return upcoming + past
+        """Held for review, then upcoming (soonest at top), then past (most recent at top)."""
+        return order([consultation_out(c) for c in store.consultations()])
 
     @app.post("/api/consultations", status_code=201)
     def create_consultation(body: BookingIn):
         if not store.doctor(body.doctor_id):
             raise HTTPException(404, "Doctor not found")
+        # Red-flag symptoms: hold the booking for a nurse instead of confirming it.
+        flags = red_flags(body.reason)
+        extra = {"red_flags": flags, "review": "held"} if flags else None
         row, error = store.create_consultation(
             doctor_id=body.doctor_id, type_=body.type, scheduled_at=body.scheduled_at,
-            reason=body.reason, validate_slot=validate_slot)
+            reason=body.reason, validate_slot=validate_slot, extra=extra)
         if error:
             raise HTTPException(409, error)
+        return consultation_out(row)
+
+    @app.post("/api/consultations/{consultation_id}/review")
+    def review_consultation(consultation_id: str, body: ReviewIn,
+                            x_requested_with: Optional[str] = Header(None)):
+        """A nurse's decision on a held booking: clear it for the online
+        consultation, or refer the patient to emergency care (frees the slot).
+        Demo: no clinician sign-in; a real system would require one."""
+        if x_requested_with != "healthlink":
+            raise HTTPException(403, "Missing X-Requested-With: healthlink header.")
+        row, error = store.review_consultation(consultation_id, body.decision, body.note.strip())
+        if error:
+            raise HTTPException(*error)
         return consultation_out(row)
 
     return app

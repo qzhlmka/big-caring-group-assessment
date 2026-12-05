@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiService, errorMessage } from '../core/api.service';
 import { BookingStore } from '../core/booking.store';
-import { ConsultationType, Doctor } from '../core/models';
+import { Consultation, ConsultationType, Doctor } from '../core/models';
 import { formatTime, groupByDay } from '../core/time';
 import { Avatar } from '../ui/avatar';
 import { Icon } from '../ui/icon';
@@ -38,6 +38,8 @@ export class BookingPanel {
   protected readonly submitting = signal(false);
   protected readonly serverError = signal<string | null>(null);
   protected readonly triedSubmit = signal(false);
+  /** Set when triage held the booking: show emergency guidance instead of closing. */
+  protected readonly held = signal<Consultation | null>(null);
 
   protected readonly groups = computed(() => groupByDay(this.slots() ?? []));
   protected readonly reasonLength = computed(() => this.reason().length);
@@ -61,6 +63,7 @@ export class BookingPanel {
       this.reason.set('');
       this.serverError.set(null);
       this.triedSubmit.set(false);
+      this.held.set(null);
       this.loadSlots(d.id);
     });
 
@@ -120,6 +123,12 @@ export class BookingPanel {
         scheduled_at: this.slot(),
         reason: this.reason().trim(),
       }));
+      if (created.status === 'needs_review') {
+        // Red-flag symptoms: keep the panel open with emergency guidance.
+        this.held.set(created);
+        this.focus('held-title');
+        return;
+      }
       this.restoreFocus();
       await this.store.booked(created);
     } catch (e) {
@@ -132,8 +141,17 @@ export class BookingPanel {
     }
   }
 
+  /** Close after the emergency guidance; the held booking shows in My Consultations. */
+  async acknowledgeHeld(): Promise<void> {
+    const c = this.held();
+    if (!c) return;
+    this.restoreFocus();
+    await this.store.booked(c);
+  }
+
   close(): void {
     if (this.submitting()) return;
+    if (this.held()) { void this.acknowledgeHeld(); return; }
     this.restoreFocus();
     this.store.close();
   }

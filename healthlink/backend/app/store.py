@@ -56,19 +56,16 @@ class Store:
         return self._read()["consultations"]
 
     def booked_starts(self, doctor_id: str) -> set:
-        return {c["scheduled_at"] for c in self._read()["consultations"]
-                if c["doctor_id"] == doctor_id}
+        return _taken(self._read()["consultations"], doctor_id)
 
     # -- commands ----------------------------------------------------------
     def create_consultation(self, *, doctor_id: str, type_: str, scheduled_at: datetime,
-                            reason: str, validate_slot: Callable[[datetime, set], Optional[str]]
-                            ) -> tuple:
+                            reason: str, validate_slot: Callable[[datetime, set], Optional[str]],
+                            extra: Optional[dict] = None) -> tuple:
         """Returns (consultation, None) or (None, error_message)."""
         with self._lock:
             data = self._read()
-            taken = {c["scheduled_at"] for c in data["consultations"]
-                     if c["doctor_id"] == doctor_id}
-            error = validate_slot(scheduled_at, taken)
+            error = validate_slot(scheduled_at, _taken(data["consultations"], doctor_id))
             if error:
                 return None, error
             row = {
@@ -80,13 +77,40 @@ class Store:
                 "duration_minutes": 30,
                 "reason": reason,
                 "created_at": to_iso(self.now()),
+                **(extra or {}),
             }
             data["consultations"].append(row)
             self._write(data)
             return row, None
 
 
+    def review_consultation(self, consultation_id: str, decision: str, note: str) -> tuple:
+        """Record a clinician's decision on a held booking.
+        Returns (row, None) or (None, (http_status, message))."""
+        with self._lock:
+            data = self._read()
+            row = next((c for c in data["consultations"] if c["id"] == consultation_id), None)
+            if row is None:
+                return None, (404, "Consultation not found")
+            if row.get("review") != "held":
+                return None, (409, "This booking isn't waiting for review.")
+            row.update({"review": decision, "review_note": note, "reviewed_at": to_iso(self.now())})
+            self._write(data)
+            return row, None
+
+
+def _taken(consultations: List[dict], doctor_id: str) -> set:
+    """Slot starts that are booked. A booking referred to emergency care frees its slot."""
+    return {c["scheduled_at"] for c in consultations
+            if c["doctor_id"] == doctor_id and c.get("review") != "redirected"}
+
+
 def status_of(row: dict, now: datetime) -> str:
-    """Derived, never stored: a booking is Completed once its slot has ended."""
+    """Derived, never stored. Held for review / referred elsewhere win; otherwise a
+    booking is Completed once its slot has ended."""
+    if row.get("review") == "held":
+        return "needs_review"
+    if row.get("review") == "redirected":
+        return "redirected"
     end = from_iso(row["scheduled_at"]) + timedelta(minutes=row["duration_minutes"])
     return "completed" if end <= now else "scheduled"

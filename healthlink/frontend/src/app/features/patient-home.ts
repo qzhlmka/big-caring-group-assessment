@@ -47,7 +47,10 @@ export class PatientHome {
       const s = this.store.consultations();
       if (!id || s.status !== 'ready') return;
       const c = s.data.find((x) => x.id === id);
-      if (c) this.toast.show(`Booked: ${c.type === 'video' ? 'video call' : 'chat'} with ${c.doctor.name}, ${formatWhen(c.scheduled_at)}.`);
+      if (!c) return;
+      this.toast.show(c.status === 'needs_review'
+        ? `Sent for nurse review: ${c.doctor.name}, ${formatWhen(c.scheduled_at)}.`
+        : `Booked: ${c.type === 'video' ? 'video call' : 'chat'} with ${c.doctor.name}, ${formatWhen(c.scheduled_at)}.`);
     });
 
     // Lock page scroll behind the booking sheet.

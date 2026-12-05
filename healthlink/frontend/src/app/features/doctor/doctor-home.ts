@@ -7,6 +7,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { BookingStore } from '../../core/booking.store';
 import { DoctorConsultation } from '../../core/models';
 import { CLINIC_TZ, dayLabel, formatTime, formatWhen } from '../../core/time';
+import { statusClass, statusLabel } from '../../core/status';
 import { Toast } from '../../core/toast';
 import { Avatar } from '../../ui/avatar';
 import { Icon } from '../../ui/icon';
@@ -54,8 +55,15 @@ export class DoctorHome {
     const s = this.rows();
     return s.status === 'ready' ? s.data : [];
   });
+  /** Held by red-flag triage: a clinician must clear or redirect these first. */
+  protected readonly held = computed(() => this.all().filter((c) => c.status === 'needs_review'));
   protected readonly upcoming = computed(() => this.all().filter((c) => c.status === 'scheduled'));
-  protected readonly recent = computed(() => this.all().filter((c) => c.status === 'completed').slice(0, 5));
+  protected readonly recent = computed(() =>
+    this.all().filter((c) => c.status === 'completed' || c.status === 'redirected').slice(0, 5));
+  protected readonly reviewNote = signal('');
+  protected readonly reviewing = signal(false);
+  protected readonly statusLabel = statusLabel;
+  protected readonly statusClass = statusClass;
 
   protected readonly upcomingByDay = computed(() => {
     const groups: { label: string; items: DoctorConsultation[] }[] = [];
@@ -73,7 +81,7 @@ export class DoctorHome {
 
   protected readonly selected = computed<DoctorConsultation | null>(() => {
     const id = this.selectedId();
-    return this.all().find((c) => c.id === id) ?? this.upcoming().at(0) ?? null;
+    return this.all().find((c) => c.id === id) ?? this.held().at(0) ?? this.upcoming().at(0) ?? null;
   });
 
   /** This patient's earlier consultations with the same doctor. */
@@ -146,6 +154,23 @@ export class DoctorHome {
     const mins = Math.round((start - now) / 60_000);
     if (mins > 0 && mins <= 120) return mins < 60 ? `Starts in ${mins} min` : `Starts in ${Math.floor(mins / 60)} h ${mins % 60} min`;
     return null;
+  }
+
+  protected async review(c: DoctorConsultation, decision: 'cleared' | 'redirected'): Promise<void> {
+    if (this.reviewing()) return;
+    this.reviewing.set(true);
+    try {
+      await firstValueFrom(this.api.reviewConsultation(c.id, decision, this.reviewNote()));
+      this.reviewNote.set('');
+      this.toast.show(decision === 'cleared'
+        ? `Cleared: ${c.patient.name}'s consultation is confirmed.`
+        : `Referred: ${c.patient.name} was advised to get emergency care. The slot is free again.`);
+      await this.load(this.store.actingDoctorId(), false);
+    } catch (e) {
+      this.toast.show(errorMessage(e));
+    } finally {
+      this.reviewing.set(false);
+    }
   }
 
   protected start(c: DoctorConsultation): void {

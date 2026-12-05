@@ -31,6 +31,32 @@
 <div class="wrap doc-grid">
   <!-- Queue -->
   <div class="col">
+    @if (held().length) {
+      <section class="card panel review-q" aria-labelledby="review-h">
+        <header class="panel-head">
+          <hl-icon name="alert" [size]="20" class="head-icon" />
+          <div>
+            <h2 id="review-h">Needs review first</h2>
+            <p>Bookings held because the reason mentions a red-flag symptom.</p>
+          </div>
+        </header>
+        <ul class="list">
+          @for (c of held(); track c.id) {
+            <li>
+              <button type="button" class="q-item held-item" [class.on]="selected()?.id === c.id"
+                      [attr.aria-pressed]="selected()?.id === c.id" (click)="select(c)">
+                <span class="q-time">{{ time(c.scheduled_at) }}<small>{{ when(c.scheduled_at).split(',')[0] }}</small></span>
+                <span class="q-body">
+                  <span class="q-top"><strong>{{ c.patient.name }}</strong><span class="badge badge-needs-review">Review</span></span>
+                  <span class="q-flags">{{ c.triage?.flags?.join(' · ') }}</span>
+                  <span class="q-reason">{{ c.reason }}</span>
+                </span>
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
     <section class="card panel" aria-labelledby="queue-h">
       <header class="panel-head">
         <hl-icon name="calendar" [size]="20" class="head-icon" />
@@ -84,13 +110,13 @@
       <section class="card panel" aria-labelledby="recent-h">
         <header class="panel-head">
           <hl-icon name="check" [size]="20" class="head-icon" />
-          <div><h2 id="recent-h">Recently completed</h2></div>
+          <div><h2 id="recent-h">Recent</h2></div>
         </header>
         <ul class="list recent">
           @for (c of recent(); track c.id) {
             <li>
               <button type="button" class="r-item" [class.on]="selected()?.id === c.id" (click)="select(c)">
-                <span><strong>{{ c.patient.name }}</strong><small>{{ typeLabel(c) }}</small></span>
+                <span><strong>{{ c.patient.name }}</strong><small>{{ c.status === 'redirected' ? 'Referred to emergency care' : typeLabel(c) }}</small></span>
                 <time [attr.datetime]="c.scheduled_at">{{ when(c.scheduled_at) }}</time>
               </button>
             </li>
@@ -112,7 +138,7 @@
             <span class="ref">{{ c.patient.id }}</span>
           </p>
         </div>
-        <span class="badge" [class]="'badge badge-' + c.status">{{ c.status === 'completed' ? 'Completed' : 'Scheduled' }}</span>
+        <span [class]="statusClass(c.status)">{{ statusLabel(c.status) }}</span>
       </header>
 
       <dl class="facts">
@@ -131,6 +157,29 @@
         <h3>Reason for visit</h3>
         <p>{{ c.reason }}</p>
       </div>
+
+      @if (c.triage; as t) {
+        @if (t.review === 'held') {
+          <div class="triage">
+            <h3>Held by red-flag triage</h3>
+            <p>The reason mentions <strong>{{ t.flags.join(', ') }}</strong>. The patient was shown emergency
+              guidance (call 999) and the booking is not confirmed until someone reviews it.</p>
+            <label for="review-note">Review note (optional)</label>
+            <textarea id="review-note" rows="2" placeholder="e.g. Called patient; pain is mild and known, stable."
+                      [value]="reviewNote()" (input)="reviewNote.set($any($event.target).value)"></textarea>
+            <div class="triage-actions">
+              <button class="btn btn-primary" type="button" [disabled]="reviewing()" (click)="review(c, 'cleared')">Clear for online consultation</button>
+              <button class="btn btn-danger" type="button" [disabled]="reviewing()" (click)="review(c, 'redirected')">Refer to emergency care</button>
+            </div>
+            <p class="mock-note"><hl-icon name="info" [size]="13" />Demo: in a real clinic this is a nurse's decision, made after contacting the patient.</p>
+          </div>
+        } @else {
+          <p class="triage-done">
+            <strong>Triage:</strong> flagged for {{ t.flags.join(', ') }};
+            {{ t.review === 'cleared' ? 'cleared for online consultation' : 'referred to emergency care' }}{{ t.note ? ' (' + t.note + ')' : '' }}.
+          </p>
+        }
+      }
 
       @if (c.status === 'scheduled') {
         <div class="d-actions">

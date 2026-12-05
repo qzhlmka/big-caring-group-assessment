@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 
 import { BookingStore } from '../core/booking.store';
 import { Consultation } from '../core/models';
+import { statusClass, statusLabel } from '../core/status';
 import { formatWhen } from '../core/time';
 import { Icon } from '../ui/icon';
 
@@ -46,7 +47,7 @@ import { Icon } from '../ui/icon';
                       <span class="body">
                         <span class="top">
                           <strong>{{ c.doctor.name }}</strong>
-                          <span class="badge" [class]="'badge badge-' + c.status">{{ c.status === 'completed' ? 'Completed' : 'Scheduled' }}</span>
+                          <span [class]="statusClass(c.status)">{{ statusLabel(c.status) }}</span>
                         </span>
                         <span class="meta">{{ c.doctor.specialty }} · {{ c.type === 'video' ? 'Video Call' : 'Chat' }}</span>
                         <span class="meta when"><hl-icon name="calendar" [size]="13" />
@@ -56,6 +57,15 @@ import { Icon } from '../ui/icon';
                     </summary>
                     <dl class="details">
                       <div><dt>Reason</dt><dd>{{ c.reason }}</dd></div>
+                      @if (c.triage; as t) {
+                        <div><dt>Review</dt><dd>
+                          @switch (t.review) {
+                            @case ('held') { A nurse is reviewing your symptoms before confirming. If they get worse, call 999. }
+                            @case ('cleared') { A nurse confirmed this consultation{{ t.note ? ': ' + t.note : '.' }} }
+                            @case ('redirected') { A nurse advised emergency care instead{{ t.note ? ': ' + t.note : '.' }} }
+                          }
+                        </dd></div>
+                      }
                       <div><dt>Duration</dt><dd>{{ c.duration_minutes }} minutes</dd></div>
                       <div><dt>Reference</dt><dd class="ref">{{ c.id }}</dd></div>
                     </dl>
@@ -98,6 +108,8 @@ import { Icon } from '../ui/icon';
 export class ConsultationList {
   protected readonly store = inject(BookingStore);
   protected readonly when = formatWhen;
+  protected readonly statusLabel = statusLabel;
+  protected readonly statusClass = statusClass;
 
   protected items(): Consultation[] {
     const s = this.store.consultations();

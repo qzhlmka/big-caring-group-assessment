@@ -38,7 +38,7 @@ Open http://localhost:4200. API docs: http://localhost:8000/docs.
 Tests:
 
 ```bash
-cd backend && .venv/bin/python -m pytest -q      # 23 API tests
+cd backend && .venv/bin/python -m pytest -q      # 43 API tests
 cd frontend && npx ng test --watch=false         # time-formatting tests
 ```
 
@@ -56,11 +56,35 @@ consultations, and each doctor gets a few bookings from other fictional patients
 | POST | `/api/consultations` | `{doctor_id, type: chat\|video, scheduled_at (ISO, with tz), reason}` |
 | GET | `/api/consultations` | current patient's bookings, upcoming (soonest first) then past |
 | GET | `/api/doctors/{id}/consultations` | doctor view: all patients' bookings with that doctor, with patient summary |
+| POST | `/api/consultations/{id}/review` | clinician decision on a held booking: `{decision: cleared\|redirected, note}`; needs header `X-Requested-With: healthlink` |
 | GET | `/api/me` | demo patient |
 
 Errors: `422` for malformed input (bad type, empty or 500+ char reason, time
 without timezone), `404` for unknown doctor, `409` for a time that is past,
 outside clinic hours, not on a half-hour, beyond 3 days, or already taken.
+
+## Red-flag triage (human review)
+
+A video or chat consultation is the wrong place for an emergency. When a patient books,
+the reason for visit is checked for red-flag symptoms in English and Malay
+([`backend/app/triage.py`](backend/app/triage.py)): chest pain, severe breathing
+difficulty, stroke signs, fainting or seizures, severe bleeding, severe allergic
+reactions, thoughts of suicide or self-harm, overdose or poisoning, a fever in a young
+baby, and head injury.
+
+- **The patient** sees "this may need urgent care", a **Call 999** button and an
+  explanation, instead of a booking confirmation. The booking shows as
+  *Awaiting nurse review*.
+- **The booking is held, not confirmed.** It keeps its slot and appears in a
+  *Needs review first* queue at the top of the doctor workspace.
+- **A clinician decides:** *Clear for online consultation*, which confirms it, or
+  *Refer to emergency care*, which frees the slot. Either way, with a note the patient
+  can see.
+
+The matching is deliberately simple and errs towards flagging: a false alarm costs a
+nurse a minute, while a miss could cost far more. It is a starting list for clinicians
+to own, not a diagnosis. Ordinary reasons ("short of breath on stairs", a child's
+fever) are tested not to trigger it.
 
 ## Decisions
 

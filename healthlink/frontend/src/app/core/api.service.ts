@@ -33,6 +33,12 @@ export class ApiService {
     return this.http.get<DoctorConsultation[]>(`${this.base}/doctors/${encodeURIComponent(doctorId)}/consultations`);
   }
 
+  /** A nurse's decision on a booking held by red-flag triage (demo: no clinician sign-in). */
+  reviewConsultation(id: string, decision: 'cleared' | 'redirected', note = ''): Observable<Consultation> {
+    return this.http.post<Consultation>(`${this.base}/consultations/${encodeURIComponent(id)}/review`,
+      { decision, note }, { headers: { 'X-Requested-With': 'healthlink' } });
+  }
+
   book(body: BookingRequest): Observable<Consultation> {
     return this.http.post<Consultation>(`${this.base}/consultations`, body);
   }
