@@ -5,16 +5,16 @@ Both parts in one repo. Run `./run.sh`, then open http://127.0.0.1:8080: one sit
 
 ## Reflection
 
-I relied on Claude Code for scaffolding, the scraper, the parser, the API and most tests; my own time went into checking the data and behaviour, where AI output fails silently.
-Part 2: inspecting real PDFs first showed registration numbers repeat, so the obvious "unique reg no" key would have silently dropped records.
-After the backfill I reviewed distinct values rather than row counts and found mid-word line breaks, Excel serial dates, and status wording that drifted between issues.
-Checking the Excel date conversion by hand showed the AI-written test was wrong, not the code: tests built on the same assumptions share the same mistakes.
-I proved "no duplicates" by deleting the latest document and re-running, locally and in a GitHub Actions version tested end to end.
-Reviewing that version caught absolute file paths in the database that would have exposed my local directory in a public repo.
-I then scheduled it locally with launchd to fit my resources, and listed cloud hosting as a limitation.
-Part 1: I drove the UI in a browser rather than trusting passing tests.
-Simulating another patient taking the chosen slot showed the form silently switched to a different time; I changed it to ask the patient to choose again.
-I also checked that times show in Malaysia time whatever the device's timezone.
+I used Claude Code for almost all of this: reading the brief, writing the code and tests for both parts, and much of the checking.
+My part was deciding what to build, what it had to prove before I accepted it, and which trade-offs to make.
+My standing instructions make it verify against real data and in a real browser at desktop and mobile widths, then report what it changed, instead of stopping when tests pass.
+That is where the useful findings came from: real NPRA PDFs showed registration numbers repeat, so the obvious unique key would have silently dropped records.
+The full backfill surfaced words split across lines, Excel serial dates and changing status wording; one AI-written test was itself wrong, a reminder that tests share the code's assumptions.
+Driving the booking UI showed that after a slot conflict the form silently switched to a time the patient never chose; it now makes the patient choose again.
+The scope calls were mine: a doctor-side view for HealthLink, a dashboard for the monitor's run history, extracted rows and error logs, and one site with tabs for both parts.
+It first built the daily schedule on GitHub Actions and tested it end to end; I chose to run it locally with launchd for now and list cloud hosting as a limitation.
+Testing that version also caught the database storing absolute file paths, which would have exposed my local directory in a public repo.
+Where I'd trust it least is unattended data extraction, so in production I'd keep a human review of each new document's parsed rows.
 
 ## Part 2: how the recurring monitor runs
 
