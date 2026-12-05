@@ -28,8 +28,24 @@ python3 -m venv .venv
 
 ### Scheduling
 
-New issues appear monthly with no fixed date, so check daily. Example crontab entry
-(08:00 every day):
+NPRA has no feed or webhook and publishes roughly monthly with no fixed date, so
+the monitor polls daily. Because `run` is idempotent, a quiet day costs one page
+load and changes nothing.
+
+**GitHub Actions** ([`.github/workflows/monitor.yml`](.github/workflows/monitor.yml))
+runs every day at 08:17 Malaysia time, or on demand from the Actions tab:
+
+1. `npra run` checks the listing and stores only new documents.
+2. `npra ci-report` writes a summary to the job page and tells later steps what changed.
+3. If there is a new document: refresh `approvals.csv` and the snapshot, commit them
+   with `npra.sqlite3`, and open an issue such as *"New NPRA approvals: DCA427 (512 rows)"*.
+4. If the run failed (site down, page redesigned, parse check failed): open or update
+   one "NPRA monitor failing" issue and mark the run red.
+
+`data/npra.sqlite3` is committed so each run knows what is already stored. Quiet days
+are not committed; they show in the Actions tab only.
+
+**Locally**, the same thing with cron (08:00 daily):
 
 ```
 0 8 * * * cd /path/to/npra-monitor && .venv/bin/python -m npra run >> data/monitor.log 2>&1

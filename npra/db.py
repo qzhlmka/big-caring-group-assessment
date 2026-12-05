@@ -78,6 +78,12 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    # Older rows stored absolute paths, which break when the folder moves and
+    # leak the local directory into a committed database. Keep "pdfs/<file>".
+    with conn:
+        conn.execute(
+            """UPDATE documents SET pdf_path = 'pdfs/' || replace(pdf_path, rtrim(pdf_path, replace(pdf_path, '/', '')), '')
+               WHERE pdf_path LIKE '/%'""")
     return conn
 
 

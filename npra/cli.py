@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import db
-from .config import DB_PATH, MIN_DCA_NO, PDF_DIR
+from .config import DATA_DIR, DB_PATH, MIN_DCA_NO, PDF_DIR
 from .parser import parse_pdf
 
 log = logging.getLogger("npra")
@@ -53,7 +53,8 @@ def cmd_run(args: argparse.Namespace) -> int:
                 for w in result.warnings:
                     log.warning("DCA%s: %s", link.dca_no, w)
                 n = db.save_document(conn, dca_no=link.dca_no, label=link.label,
-                                     url=link.url, sha256=sha, pdf_path=str(pdf_path),
+                                     url=link.url, sha256=sha,
+                                     pdf_path=str(pdf_path.relative_to(DATA_DIR)),
                                      result=result)
                 new_docs += 1
                 rows_inserted += n
@@ -82,7 +83,13 @@ def cmd_reparse(args: argparse.Namespace) -> int:
                         "ORDER BY dca_no").fetchall()
     failures = 0
     for d in docs:
-        result = parse_pdf(Path(d["pdf_path"]))
+        path = DATA_DIR / d["pdf_path"]
+        if not path.exists():
+            failures += 1
+            log.error("DCA%s: %s missing; run `npra run --force %s` to re-download",
+                      d["dca_no"], path, d["dca_no"])
+            continue
+        result = parse_pdf(path)
         errors = result.validate()
         if errors:
             failures += 1
@@ -92,6 +99,45 @@ def cmd_reparse(args: argparse.Namespace) -> int:
                              sha256=d["sha256"], pdf_path=d["pdf_path"], result=result)
         log.info("DCA%s: %d rows re-parsed", d["dca_no"], n)
     return 1 if failures else 0
+
+
+def cmd_ci_report(args: argparse.Namespace) -> int:
+    """Summarise the latest run for CI: markdown on stdout, key=value pairs to
+    $GITHUB_OUTPUT when set (new_docs, rows, failures, dca_list)."""
+    import os
+    conn = db.connect(args.db)
+    run = conn.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
+    if run is None:
+        print("No runs recorded.")
+        return 0
+    new = conn.execute(
+        """SELECT dca_no, meeting_date, row_count FROM documents
+           WHERE status = 'ok' AND processed_at >= ? ORDER BY dca_no""", (run["started_at"],)).fetchall()
+    failed = conn.execute(
+        "SELECT dca_no, error FROM documents WHERE status = 'failed' ORDER BY dca_no").fetchall()
+
+    lines = [f"**Run #{run['id']}** ({run['started_at']}): {run['links_found'] or 0} documents listed, "
+             f"{run['new_docs'] or 0} new, {run['rows_inserted'] or 0:,} rows added, "
+             f"{run['failures'] or 0} failed."]
+    if run["finished_at"] is None:
+        lines.append("\nThe run did not finish (crashed before completing). See the job log.")
+    if new:
+        lines.append("\n| Document | Meeting date | Rows |\n|---|---|---|")
+        lines += [f"| DCA{d['dca_no']} | {d['meeting_date']} | {d['row_count']:,} |" for d in new]
+    if failed:
+        lines.append("\n**Failed documents** (retried on the next run):")
+        lines += [f"- DCA{f['dca_no']}: {f['error']}" for f in failed]
+    print("\n".join(lines))
+
+    out = os.environ.get("GITHUB_OUTPUT")
+    if out:
+        with open(out, "a", encoding="utf-8") as fh:
+            fh.write(f"new_docs={len(new)}\n")
+            fh.write(f"rows={sum(d['row_count'] for d in new)}\n")
+            fh.write(f"failures={len(failed)}\n")
+            fh.write(f"finished={'false' if run['finished_at'] is None else 'true'}\n")
+            fh.write(f"dca_list={', '.join('DCA' + str(d['dca_no']) for d in new)}\n")
+    return 0
 
 
 def cmd_snapshot(args: argparse.Namespace) -> int:
@@ -169,6 +215,9 @@ def main(argv=None) -> int:
 
     rp = sub.add_parser("reparse", help="re-parse stored PDFs without downloading")
     rp.set_defaults(func=cmd_reparse)
+
+    ci = sub.add_parser("ci-report", help="summarise the latest run (for scheduled CI)")
+    ci.set_defaults(func=cmd_ci_report)
 
     sn = sub.add_parser("snapshot", help="render a screenshot-ready overview (HTML + PNG)")
     sn.add_argument("--out", type=Path, default=Path("data/db-overview.html"))
