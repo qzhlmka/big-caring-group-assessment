@@ -23,6 +23,12 @@ Where I'd trust it least is unattended data extraction, so in production I'd kee
 - **On demand:** the dashboard's *Run extraction now* button checks NPRA immediately, and *Re-extract* on a document downloads and re-parses that one PDF (for example after a parser fix). Both start the same `npra run` command as a separate process and open that run's page, which updates live with its log. Only one run can go at a time, including a scheduled one already in progress, and every run records whether it was scheduled, manual or started from the command line.
 - **Limitation:** it only runs while this Mac is on, and alerts appear on this machine only. With hosting resources, the same command can run in the cloud unchanged (GitHub Actions, a cloud scheduler, or cron on a small VM) with email or Slack alerts. A GitHub Actions version was built and tested end to end; it's in the repo history (commits `69836f6`–`6b03dcd`).
 
+## Tests and CI
+
+- **What runs:** every push and pull request runs GitHub Actions CI on a clean machine: the NPRA monitor tests (29), the HealthLink API tests (22), the HealthLink frontend unit tests and its production build (as served by the combined site). The Python tests run on 3.9, the oldest version the README supports, and on 3.12.
+- **What the tests cover:** the PDF parsing rules and data quirks (mid-word breaks, Excel serial dates, status wording), idempotent re-runs, crash capture with tracebacks, the dashboard API and the guards on manual extraction; and for HealthLink, booking validation, clinic hours, double-booking and the doctor view. Tests that need NPRA or the real PDFs use fakes or are skipped, so CI never depends on the government site being up.
+- **What it caught:** a run went red when GitHub's `ubuntu-latest` image moved to Ubuntu 26.04, which no longer provides Python 3.9, so the 3.9 job failed at setup. It now runs on `ubuntu-22.04`, and all three jobs are green.
+
 ## MyHealthAdvisor feedback
 
 1. **Works: it's clear what MyHA is and why to trust it.** The opening line covers teleconsultation, e-pharmacy and records in one sentence. Naming real partner pharmacies (BIG, CARiNG, Georgetown, Wellings, Ting) does more for trust than any slogan.
