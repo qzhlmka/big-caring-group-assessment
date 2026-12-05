@@ -3,7 +3,7 @@
 | Asked for | Where |
 |---|---|
 | Part 1 and Part 2 code | https://github.com/qzhlmka/big-caring-group-assessment. Part 1 (HealthLink): `healthlink/`. Part 2 (NPRA monitor): `npra-monitor/`. |
-| Setup instructions | Run `./run.sh` (Python 3.9+ and Node.js), then open http://127.0.0.1:8080. Details in the [README](https://github.com/qzhlmka/big-caring-group-assessment#run-it). |
+| Setup instructions | Run `./run.sh` on macOS or Linux, or `run` on Windows (Python 3.9+ and Node.js), then open http://127.0.0.1:8080. Details in the [README](https://github.com/qzhlmka/big-caring-group-assessment#run-it). |
 | Sample export of the database | [`npra-monitor/data/approvals.csv`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/approvals.csv): 12,214 rows, DCA404 (Jan 2025) to DCA426 (Nov 2026) |
 | Screenshot of the database | [`npra-monitor/data/db-overview.png`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/db-overview.png) |
 | Reflection | Below |

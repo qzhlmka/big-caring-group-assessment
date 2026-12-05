@@ -12,13 +12,23 @@ Both parts of the take-home, served as one site with a tab for each.
 
 ## Run it
 
-Needs Python 3.9+ and Node.js 20.19+ / 22.12+ / 24+.
+Needs Python 3.9+ (3.10+ for the AI features) and Node.js 20.19+ / 22.12+ / 24+.
+
+On macOS or Linux:
 
 ```bash
 ./run.sh
 ```
 
-Then open **http://127.0.0.1:8080**. The first run creates a Python environment, builds
+On Windows, in Command Prompt or PowerShell, from the repo folder:
+
+```bat
+run
+```
+
+(`run.cmd` starts `run.ps1`; you can also use `powershell -ExecutionPolicy Bypass -File run.ps1`. Add `-Port 9000` for another port.)
+
+Then open **http://127.0.0.1:8080**. For HealthLink's AI features, copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`, or paste a key in the site's **AI settings**. The first run creates a Python environment, builds
 the HealthLink frontend and restores a snapshot of the NPRA database (12,214 rows,
 DCA404 to DCA426), which takes a minute or two. After that it starts in seconds.
 
@@ -27,7 +37,7 @@ To fetch newer NPRA lists, use **Check for new lists now** on the Part 2 tab, or
 
 ```bash
 cd npra-monitor
-../.venv/bin/python -m playwright install chromium
+../.venv/bin/python -m playwright install chromium   # Windows: ..\.venv\Scripts\python ...
 ../.venv/bin/python -m npra run
 ```
 

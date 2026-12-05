@@ -7,7 +7,7 @@ The full version of the submission notes: what was built, how each part works, w
 | Asked for | Where |
 |---|---|
 | Part 1 and Part 2 code | https://github.com/qzhlmka/big-caring-group-assessment, both parts in one repo. Part 1: Angular frontend in `healthlink/frontend`, FastAPI backend in `healthlink/backend`. Part 2: Playwright automation and PDF parsing in `npra-monitor`. |
-| Setup instructions | With Python 3.9+ and Node.js installed, run `./run.sh`, then open http://127.0.0.1:8080: one site with a tab for Part 1 (HealthLink), Part 2 (NPRA Monitor) and these notes. Details in the [README](https://github.com/qzhlmka/big-caring-group-assessment#run-it). |
+| Setup instructions | With Python 3.9+ and Node.js installed, run `./run.sh` (macOS or Linux) or `run` (Windows), then open http://127.0.0.1:8080: one site with a tab for Part 1 (HealthLink), Part 2 (NPRA Monitor) and these notes. Details in the [README](https://github.com/qzhlmka/big-caring-group-assessment#run-it). |
 | Sample export of the database | [`npra-monitor/data/approvals.csv`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/approvals.csv): all 12,214 extracted rows, DCA404 (Jan 2025) to DCA426 (Nov 2026) |
 | Screenshot of the database | [`npra-monitor/data/db-overview.png`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/db-overview.png): tables, sample rows, documents and check history |
 | Reflection | Below |
