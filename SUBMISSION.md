@@ -16,10 +16,11 @@ It first built the daily schedule on GitHub Actions and tested it end to end; I 
 Testing that version also caught the database storing absolute file paths, which would have exposed my local directory in a public repo.
 Where I'd trust it least is unattended data extraction, so in production I'd keep a human review of each new document's parsed rows.
 
-## Part 2: how the recurring monitor runs
+## Part 2: how the monitor runs
 
 - **Schedule:** a launchd job on my Mac runs `scripts/run-monitor.sh` every day at 08:17. If the Mac was asleep at that time, it runs once on wake. NPRA publishes roughly monthly with no feed or webhook, so a daily check finds a new issue within a day.
 - **Each run:** `npra run` reads the listing and stores only documents not yet in the database, so a quiet day changes nothing. When a new document is stored, the CSV export and database overview are refreshed and a macOS notification announces it. A failed run also sends a notification, and the failed document is retried the next day.
+- **On demand:** the dashboard's *Run extraction now* button checks NPRA immediately, and *Re-extract* on a document downloads and re-parses that one PDF (for example after a parser fix). Both start the same `npra run` command as a separate process and open that run's page, which updates live with its log. Only one run can go at a time, including a scheduled one already in progress, and every run records whether it was scheduled, manual or started from the command line.
 - **Limitation:** it only runs while this Mac is on, and alerts appear on this machine only. With hosting resources, the same command can run in the cloud unchanged (GitHub Actions, a cloud scheduler, or cron on a small VM) with email or Slack alerts. A GitHub Actions version was built and tested end to end; it's in the repo history (commits `69836f6`–`6b03dcd`).
 
 ## MyHealthAdvisor feedback
