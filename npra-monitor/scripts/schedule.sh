@@ -1,7 +1,7 @@
 #!/bin/bash
 # Install, remove or inspect the daily launchd job for this Mac user.
 #
-#   scripts/schedule.sh install     # run daily at 08:17 (also catches up after sleep)
+#   scripts/schedule.sh install     # run daily at 12:00 (noon) (also catches up after sleep)
 #   scripts/schedule.sh run-now     # trigger the job immediately
 #   scripts/schedule.sh status      # is it loaded? last exit code?
 #   scripts/schedule.sh uninstall   # remove it
@@ -14,8 +14,8 @@ LABEL="local.npra-monitor"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DOMAIN="gui/$(id -u)"
-HOUR="${NPRA_HOUR:-8}"
-MINUTE="${NPRA_MINUTE:-17}"
+HOUR="${NPRA_HOUR:-12}"
+MINUTE="${NPRA_MINUTE:-0}"
 
 case "${1:-}" in
   install)
