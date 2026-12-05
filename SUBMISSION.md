@@ -1,20 +1,29 @@
 # Submission notes
 
-**Code:** https://github.com/qzhlmka/big-caring-group-assessment
-Both parts in one repo. Run `./run.sh`, then open http://127.0.0.1:8080: one site with a tab for Part 1 (HealthLink), Part 2 (NPRA Monitor) and these notes.
+## What's included
+
+| Asked for | Where |
+|---|---|
+| Part 1 and Part 2 code | https://github.com/qzhlmka/big-caring-group-assessment (both parts in one repo) |
+| Setup instructions | Run `./run.sh`, then open http://127.0.0.1:8080: one site with a tab for Part 1 (HealthLink), Part 2 (NPRA Monitor) and these notes. Details in the [README](https://github.com/qzhlmka/big-caring-group-assessment#run-it). |
+| Sample export of the database | [`npra-monitor/data/approvals.csv`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/approvals.csv): all 12,214 extracted rows, DCA404 (Jan 2025) to DCA426 (Nov 2026) |
+| Screenshot of the database | [`npra-monitor/data/db-overview.png`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/db-overview.png): tables, sample rows, documents and check history |
+| Reflection | Below |
+| MyHA feedback | Below |
+| HIGH5 strengths test | Attached separately as a PDF |
 
 ## Reflection
 
-I used Claude Code for almost all of this: reading the brief, writing the code and tests for both parts, and much of the checking.
-My part was deciding what to build, what it had to prove before I accepted it, and which trade-offs to make.
-My standing instructions make it verify against real data and in a real browser at desktop and mobile widths, then report what it changed, instead of stopping when tests pass.
-That is where the useful findings came from: real NPRA PDFs showed registration numbers repeat, so the obvious unique key would have silently dropped records.
-The full backfill surfaced words split across lines, Excel serial dates and changing status wording; one AI-written test was itself wrong, a reminder that tests share the code's assumptions.
-Driving the booking UI showed that after a slot conflict the form silently switched to a time the patient never chose; it now makes the patient choose again.
-The scope calls were mine: a doctor-side view for HealthLink, a dashboard for the monitor's run history, extracted rows and error logs, and one site with tabs for both parts.
-It first built the daily schedule on GitHub Actions and tested it end to end; I chose to run it locally with launchd for now and list cloud hosting as a limitation.
-Testing that version also caught the database storing absolute file paths, which would have exposed my local directory in a public repo.
-Where I'd trust it least is unattended data extraction, so in production I'd keep a human review of each new document's parsed rows.
+I used Claude Code for almost all of the building and much of the testing for both parts; my role was deciding what to build and checking what it produced.
+What worked relying on AI: scaffolding both apps, the scraper and parser, tests and CI, and its own checks against real data, e.g. finding that NPRA registration numbers repeat, so the obvious unique key would have silently dropped records.
+Its browser checks also caught bugs I'd have missed, like a slot conflict silently switching the patient's chosen time, and file paths from my machine about to go into a public repo.
+What I double-checked myself: clicking through the doctor view, I noticed every doctor had the same patients, because the AI-generated demo data had copied one queue to all five; it's now per specialty.
+I questioned the first draft of this reflection, which presented checking the AI had done as my own, and had it rewritten to match what happened.
+When a CI run went red, I had the cause confirmed (GitHub's default runner no longer ships Python 3.9) before accepting the fix.
+Why: AI output fails quietly where it looks plausible, in data and demo content, and tests written from the same assumptions share its mistakes; one AI-written test was itself wrong.
+The scope calls were mine: the doctor view, a dashboard with on-demand checks, one site with tabs, and a plain-language Part 2 for non-technical readers.
+I chose to run the daily schedule locally for now, after a cloud version was tested, and listed cloud hosting as a limitation.
+Where I'd trust it least is acting unsupervised, so both parts now stop for a person: each new NPRA list waits for approval, and red-flag bookings wait for a nurse.
 
 ## Part 2: how the monitor runs
 
@@ -23,18 +32,23 @@ Where I'd trust it least is unattended data extraction, so in production I'd kee
 - **On demand:** the dashboard's *Check for new lists now* button checks NPRA immediately, and *Download again* on a monthly list re-reads that one PDF (for example after a parser fix). Both start the same `npra run` command as a separate process and open that check's page, which updates live. Only one run can go at a time, including a scheduled one already in progress, and every run records whether it was scheduled, manual or started from the command line.
 - **Limitation:** it only runs while this Mac is on, and alerts appear on this machine only. With hosting resources, the same command can run in the cloud unchanged (GitHub Actions, a cloud scheduler, or cron on a small VM) with email or Slack alerts. A GitHub Actions version was built and tested end to end; it's in the repo history (commits `69836f6`–`6b03dcd`).
 
+## Where a person stays in the loop
+
+- **Part 1, red-flag triage:** if the reason for visit mentions an emergency sign (chest pain, severe breathlessness, stroke signs, suicidal thoughts and others, in English and Malay), the patient is told to call 999 and the booking is held. A clinician then clears it for an online consultation or refers the patient to emergency care.
+- **Part 2, new-list review:** each newly collected list stays out of search and the export until someone compares a sample of its products with the PDF and approves it. The review screen points out anything unusual first.
+
 ## Tests and CI
 
-- **What runs:** every push and pull request runs GitHub Actions CI on a clean machine: the NPRA monitor tests (29), the HealthLink API tests (23), the HealthLink frontend unit tests and its production build (as served by the combined site). The Python tests run on 3.9, the oldest version the README supports, and on 3.12.
+- **What runs:** every push and pull request runs GitHub Actions CI on a clean machine: the NPRA monitor tests (36), the HealthLink API tests (43), the HealthLink frontend unit tests and its production build (as served by the combined site). The Python tests run on 3.9, the oldest version the README supports, and on 3.12.
 - **What the tests cover:** the PDF parsing rules and data quirks (mid-word breaks, Excel serial dates, status wording), idempotent re-runs, crash capture with tracebacks, the dashboard API and the guards on manual extraction; and for HealthLink, booking validation, clinic hours, double-booking and the doctor view. Tests that need NPRA or the real PDFs use fakes or are skipped, so CI never depends on the government site being up.
 - **What it caught:** a run went red when GitHub's `ubuntu-latest` image moved to Ubuntu 26.04, which no longer provides Python 3.9, so the 3.9 job failed at setup. It now runs on `ubuntu-22.04`, and all three jobs are green.
 
 ## MyHealthAdvisor feedback
 
-About the platform itself rather than the website. I haven't used the app, so these are based on what MyHA describes publicly and on its App Store and Google Play listings; some may already exist inside it.
+On the platform rather than just the site; based on myhealthadvisor.com.my and MyHA's App Store and Google Play listings, as I haven't used the app.
 
-1. **Works: one connected journey from consultation to medicine.** A consultation, its e-prescription, a referral and the partner pharmacy that fills it (BIG, CARiNG and others, by courier or self-collect) sit in one system with a shared patient record. That's the hard part of telehealth, and most competitors stop at the video call.
-2. **Improve: make sign-up impossible to get stuck in.** The one written App Store review says sign-up was "stucked at the verification code". For a health app, a patient lost at sign-up may not come back. Monitor how many verification codes are actually delivered (by network) and offer a fallback channel such as WhatsApp, email or a voice call.
-3. **Improve: reach the patients most likely to need it.** The iOS app is English-only, requires iOS 18.6 or later (older iPhones can't install it) and declares no accessibility support, and the Android app has around 100+ installs. Adding Bahasa Malaysia, Chinese and Tamil, supporting older phones, and supporting large text and screen readers would open it to elderly and chronic-care patients. Caregiver accounts would help too: a parent booking for a child, or an adult child managing a parent's medicines.
-4. **Improve: use the joined-up data for medication safety.** MyHA holds each patient's allergies, current medicines and prescriptions, and fulfils them through its own pharmacies. It could check for allergy and drug-interaction conflicts automatically when a doctor prescribes and again when the pharmacy dispenses. It could also check products against NPRA's registration status, and alert patients if something they bought is recalled or its registration is cancelled, which is exactly the kind of data the Part 2 monitor collects.
-5. **Improve: continuity for repeat and chronic care.** The record already holds diagnoses and medicines, so the system could send refill reminders and suggest a follow-up consultation before a prescription runs out. It could also check stock across partner outlets before a patient picks courier or self-collect, building on the recent outlet-selection update. A one-tap export of the record for a hospital visit would complete the "continuity of care" the site promises.
+1. **Works: one connected journey.** Consultation, e-prescription, referral and partner-pharmacy delivery (BIG, CARiNG and others) share one patient record; most telehealth apps stop at the video call.
+2. **Improve: sign-up reliability.** The App Store review says sign-up got "stucked at the verification code". Track code delivery by network and offer a fallback (WhatsApp, email or a call).
+3. **Improve: reach.** The iOS app is English-only, needs iOS 18.6+, declares no accessibility support, and Android has about 100+ installs. Bahasa Malaysia, Chinese and Tamil, older phones, large text, and caregiver accounts would reach elderly and chronic-care patients.
+4. **Improve: medication safety.** MyHA already holds allergies, medicines and prescriptions, so it can flag conflicts when prescribing and dispensing, and alert patients to NPRA recalls of products they bought, using data like the Part 2 monitor's.
+5. **Improve: chronic-care continuity.** Refill reminders and follow-up prompts before a prescription runs out, stock checks across partner outlets before choosing courier or self-collect, and a one-tap record export for hospital visits.
