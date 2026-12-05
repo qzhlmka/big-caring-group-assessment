@@ -5,7 +5,7 @@ Both parts of the take-home, served as one site with a tab for each.
 | Tab | What it is | Project |
 |---|---|---|
 | **Part 1 · HealthLink** | "Book a Doctor Consultation": doctor list, booking form, my consultations. Angular 21 + FastAPI. Includes a doctor-side view (header switch). | [`healthlink/`](healthlink/) |
-| **Part 2 · NPRA Monitor** | Playwright + PDF parsing of NPRA's monthly approvals into SQLite, run daily, with a dashboard for runs, documents, extracted rows and logs. | [`npra-monitor/`](npra-monitor/) |
+| **Part 2 · NPRA Monitor** | Playwright + PDF parsing of NPRA's monthly approvals into SQLite, run daily, with a dashboard for runs, documents, extracted rows and logs, and a button to run an extraction on demand. | [`npra-monitor/`](npra-monitor/) |
 | **Notes** | Reflection, how the monitor is scheduled, and MyHealthAdvisor feedback. | [`SUBMISSION.md`](SUBMISSION.md) |
 
 ## Run it
@@ -20,7 +20,8 @@ Then open **http://127.0.0.1:8080**. The first run creates a Python environment,
 the HealthLink frontend and restores a snapshot of the NPRA database (12,214 rows,
 DCA404 to DCA426), which takes a minute or two. After that it starts in seconds.
 
-To fetch newer NPRA documents into the dashboard:
+To fetch newer NPRA documents, use **Run extraction now** on the Part 2 tab, or from a terminal
+(the first time, install Playwright's browser):
 
 ```bash
 cd npra-monitor

@@ -23,7 +23,7 @@ notify() {  # title, message
     exit 1
   fi
 
-  "$PY" -m npra run
+  "$PY" -m npra run --trigger scheduled
   run_status=$?
 
   kv=$(mktemp)

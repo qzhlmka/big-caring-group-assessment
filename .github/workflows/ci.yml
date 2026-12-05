@@ -1,0 +1,59 @@
+# Runs every test suite and the frontend build on each push and pull request,
+# on a clean machine, so a broken change shows up as a red check on GitHub.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python tests (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.12"]   # 3.9 is the oldest supported (README); 3.12 is current
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            npra-monitor/requirements.txt
+            healthlink/backend/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: NPRA monitor tests
+        working-directory: npra-monitor
+        run: python -m pytest -q
+      - name: HealthLink API tests
+        working-directory: healthlink/backend
+        run: python -m pytest -q
+
+  frontend:
+    name: HealthLink frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: healthlink/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: healthlink/frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Unit tests
+        run: npx ng test --watch=false
+      - name: Production build (as served by the combined site)
+        run: npx ng build --base-href /healthlink/

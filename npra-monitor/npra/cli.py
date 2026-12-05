@@ -19,7 +19,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     from .runlog import RunLogHandler
 
     conn = db.connect(args.db)
-    run_id = conn.execute("INSERT INTO runs (started_at) VALUES (?)", (db.now(),)).lastrowid
+    run_id = conn.execute("INSERT INTO runs (started_at, note) VALUES (?, ?)",
+                          (db.now(), getattr(args, "trigger", None) or "cli")).lastrowid
     conn.commit()
 
     # Everything logged under "npra" during this run is also stored in run_logs.
@@ -248,6 +249,8 @@ def main(argv=None) -> int:
     r.add_argument("--min-dca", type=int, default=MIN_DCA_NO)
     r.add_argument("--force", type=int, nargs="*", metavar="DCA_NO",
                    help="reprocess these DCA numbers even if already stored")
+    r.add_argument("--trigger", choices=["cli", "scheduled", "manual"], default="cli",
+                   help="how the run was started, recorded in runs.note")
     r.set_defaults(func=cmd_run)
 
     rp = sub.add_parser("reparse", help="re-parse stored PDFs without downloading")

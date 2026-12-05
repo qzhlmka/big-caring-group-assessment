@@ -1,8 +1,9 @@
-"""Read-only dashboard for the monitor: `python -m npra web`.
+"""Dashboard for the monitor: `python -m npra web`.
 
 Serves a small JSON API over the SQLite database plus a static single-page
-front end. The database is opened read-only per request, so the dashboard
-can stay open while the scheduled job writes.
+front end. The dashboard itself only reads (the database is opened read-only
+per request). The one action, "run extraction", starts `npra run` as a
+separate process, exactly like the daily job, and the dashboard follows it.
 """
 from __future__ import annotations
 
@@ -12,12 +13,13 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Body, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import db as dbmod
 from ..config import DATA_DIR, DB_PATH, SOURCE_URL
+from .runner import STALE_AFTER, ExtractionError, ExtractionRunner
 
 STATIC = Path(__file__).parent / "static"
 LAUNCHD_PLIST = Path.home() / "Library/LaunchAgents/local.npra-monitor.plist"
@@ -34,6 +36,9 @@ def _run_status(r: dict) -> str:
     if r.get("error"):
         return "crashed"
     if r.get("finished_at") is None:
+        started = _parse_ts(r.get("started_at"))
+        if started and started < datetime.now(timezone.utc) - STALE_AFTER:
+            return "abandoned"  # process was killed or the Mac shut down mid-run
         return "running"
     if r.get("failures"):
         return "failed"
@@ -59,8 +64,10 @@ def _schedule(plist_path: Path, now: datetime) -> dict:
 
 
 def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
-               plist_path: Path = LAUNCHD_PLIST, now=lambda: datetime.now(timezone.utc)) -> FastAPI:
+               plist_path: Path = LAUNCHD_PLIST, now=lambda: datetime.now(timezone.utc),
+               runner: Optional[ExtractionRunner] = None) -> FastAPI:
     app = FastAPI(title="NPRA monitor dashboard", docs_url="/api/docs", redoc_url=None)
+    runner = runner or ExtractionRunner(db_path, data_dir)
 
     @app.middleware("http")
     async def no_stale_cache(request, call_next):
@@ -87,6 +94,7 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
             r["status"] = _run_status(r)
             s, f = _parse_ts(r["started_at"]), _parse_ts(r["finished_at"])
             r["duration_s"] = round((f - s).total_seconds()) if s and f else None
+            r["trigger"] = r.get("note")  # scheduled / manual / cli; None for early runs
         return rows
 
     # ---- summary ------------------------------------------------------------
@@ -197,6 +205,25 @@ def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
             "categories": q("SELECT category AS value, COUNT(*) AS n FROM approvals GROUP BY category ORDER BY value"),
             "documents": q("SELECT dca_no AS value, meeting_date FROM documents WHERE status='ok' ORDER BY dca_no DESC"),
         }
+
+    # ---- manual extraction ----------------------------------------------------
+    @app.get("/api/extract")
+    def extract_status():
+        return runner.status()
+
+    @app.post("/api/extract", status_code=202)
+    def extract(dca: Optional[int] = Body(None, embed=True),
+                x_requested_with: Optional[str] = Header(None)):
+        # A custom header can't be sent by a plain cross-site form post, so another
+        # website open in the browser can't trigger extractions on this machine.
+        if x_requested_with != "npra-dashboard":
+            raise HTTPException(403, "Missing X-Requested-With: npra-dashboard header.")
+        if dca is not None and not q("SELECT 1 FROM documents WHERE dca_no = ?", dca):
+            raise HTTPException(404, f"DCA{dca} is not a stored document.")
+        try:
+            return runner.start(dca)
+        except ExtractionError as e:
+            raise HTTPException(e.status, e.message)
 
     # ---- logs ---------------------------------------------------------------
     @app.get("/api/logs")

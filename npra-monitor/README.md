@@ -33,12 +33,26 @@ python3 -m venv .venv
 .venv/bin/python -m npra web        # http://127.0.0.1:8050, opens in your browser
 ```
 
-A local, read-only website over the database (FastAPI + one static page). It can stay
-open while the scheduled job runs.
+A local website over the database (FastAPI + one static page). It only reads the
+database itself, so it can stay open while the scheduled job runs.
+
+**Manual extraction.** *Run extraction now* (Overview) checks NPRA immediately, and
+*Re-extract* (on a document) downloads and re-parses that one PDF, e.g. after a parser
+fix. Either starts `npra run` as a separate process, the same command the daily job
+uses, and opens that run's page, which updates live until it finishes. Guards:
+
+- one run at a time, including a scheduled run already in progress (`409`);
+- the request must carry `X-Requested-With: npra-dashboard`, so another website open
+  in the browser can't trigger it (`403`);
+- if Playwright's Chromium isn't installed, it says so instead of starting a run that
+  would crash (`503`).
+
+Every run records how it was started (`scheduled`, `manual` or `cli`) and the Runs
+page shows it.
 
 - **Overview:** health (healthy / needs attention / no recent run), totals, the next
   scheduled run, recent runs and recent warnings or errors.
-- **Runs:** the extraction history. Each run shows its duration, what it found, the
+- **Runs:** the extraction history. Each run shows how it was started, its duration, what it found, the
   documents it stored or failed, and its full log, including tracebacks.
 - **Documents:** every PDF with meeting date, row count, hash, a link to the stored
   PDF and to NPRA, a breakdown by status and category, and its extracted rows.

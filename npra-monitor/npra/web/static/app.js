@@ -1,4 +1,5 @@
-/* NPRA Monitor dashboard: hash-routed views over the read-only JSON API. */
+/* NPRA Monitor dashboard: hash-routed views over the JSON API. The only action is
+   starting an extraction (POST api/extract); everything else is read-only. */
 'use strict';
 
 const main = document.getElementById('main');
@@ -25,8 +26,10 @@ function dur(s) {
   if (s == null) return '–';
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
-const RUN_BADGE = { ok: ['b-ok', 'OK'], failed: ['b-bad', 'Failed'], crashed: ['b-bad', 'Crashed'], running: ['b-info', 'Running'] };
+const RUN_BADGE = { ok: ['b-ok', 'OK'], failed: ['b-bad', 'Failed'], crashed: ['b-bad', 'Crashed'], running: ['b-info', 'Running'], abandoned: ['b-mute', 'Abandoned'] };
 const runBadge = (st) => { const [c, t] = RUN_BADGE[st] || ['b-mute', st]; return `<span class="badge ${c}">${t}</span>`; };
+const TRIGGERS = { scheduled: 'Scheduled', manual: 'Manual', cli: 'Command line' };
+const trigger = (t) => (t ? TRIGGERS[t] || t : '–');
 const docBadge = (st) => (st === 'ok' ? '<span class="badge b-ok">Stored</span>' : '<span class="badge b-bad">Failed</span>');
 const levelBadge = (lv) => `<span class="lv ${esc(lv)}">${esc(lv)}</span>`;
 
@@ -38,6 +41,52 @@ async function api(path) {
     throw new Error(msg);
   }
   return r.headers.get('content-type')?.includes('json') ? r.json() : r.text();
+}
+
+function toast(message, kind = 'info') {
+  let region = document.getElementById('toasts');
+  if (!region) {
+    region = document.createElement('div');
+    region.id = 'toasts'; region.className = 'toast-region';
+    region.setAttribute('role', 'status'); region.setAttribute('aria-live', 'polite');
+    document.body.append(region);
+  }
+  region.innerHTML = `<div class="toast ${kind}">${esc(message)}</div>`;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { region.innerHTML = ''; }, 7000);
+}
+
+async function startExtraction(btn) {
+  const dca = btn.dataset.dca ? Number(btn.dataset.dca) : null;
+  if (dca && !confirm(`Download DCA${dca} again and re-parse it? Its stored rows will be replaced by the new result.`)) return;
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Starting…';
+  try {
+    const r = await fetch('api/extract', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'npra-dashboard' },
+      body: JSON.stringify(dca ? { dca } : {}),
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.detail || `${r.status} ${r.statusText}`);
+    toast(dca ? `Re-extracting DCA${dca} (run #${body.run_id}).` : `Extraction started (run #${body.run_id}).`);
+    location.hash = `#/runs/${body.run_id}`;
+  } catch (e) {
+    toast(e.message, 'error');
+    btn.disabled = false; btn.textContent = label;
+  }
+}
+
+/** Disable extraction buttons while any run is in progress (here or the daily job). */
+async function syncExtractButtons() {
+  const btns = [...document.querySelectorAll('[data-action="extract"]')];
+  if (!btns.length) return;
+  let st = { running: false };
+  try { st = await api('api/extract'); } catch { /* leave enabled; the server still guards */ }
+  btns.forEach((b) => {
+    b.disabled = st.running;
+    if (st.running) { b.textContent = 'Extraction running…'; b.title = st.run_id ? `Run #${st.run_id} is in progress` : ''; }
+  });
 }
 
 function parseHash() {
@@ -105,7 +154,8 @@ const views = {
     return `
       ${head({ icon: 'activity', eyebrow: 'NPRA new products approved', title: 'Overview',
         lede: `Watching <a href="${esc(s.source_url)}" target="_blank" rel="noopener">NPRA's monthly approval lists</a> from DCA404 and storing every row.`,
-        actions: '<button class="btn" type="button" data-action="refresh">Refresh</button>' })}
+        actions: `<button class="btn" type="button" data-action="refresh">Refresh</button>
+          <button class="btn btn-primary" type="button" data-action="extract">Run extraction now</button>` })}
       <div class="wrap page">
       <div class="banner ${s.health}" role="status"><span class="dot" aria-hidden="true"></span>
         <div><strong>${title}</strong><p>${esc(msg)}${last && (last.status === 'failed' || last.status === 'crashed') ? ` <a href="#/runs/${last.id}">View run #${last.id}</a>` : ''}</p></div></div>
@@ -118,7 +168,7 @@ const views = {
       </ul>
       <div class="grid2">
         <section class="section"><header><div><h2>Recent runs</h2></div><a href="#/runs">All runs</a></header>
-          ${runsTable(runs)}</section>
+          ${runsTable(runs, { compact: true })}</section>
         <section class="section"><header><div><h2>Recent warnings and errors</h2></div><a href="#/logs?level=problems">All logs</a></header>
           <div class="card">${s.recent_problems.length ? logRows(s.recent_problems, { showRun: true }) : '<p class="empty">None recorded.</p>'}</div></section>
       </div></div>`;
@@ -132,9 +182,15 @@ const views = {
 
   async run(id) {
     const r = await api(`api/runs/${id}`);
+    if (r.status === 'running') {
+      // Follow the run live until it finishes.
+      const here = location.hash;
+      setTimeout(() => { if (location.hash === here) render(); }, 2000);
+    }
     return `
-      ${head({ icon: 'clock', eyebrow: '<a href="#/runs">Runs</a> /', title: `Run #${r.id} ${runBadge(r.status)}`, lede: `${when(r.started_at)} · ${ago(r.started_at)}` })}
+      ${head({ icon: 'clock', eyebrow: '<a href="#/runs">Runs</a> /', title: `Run #${r.id} ${runBadge(r.status)}`, lede: `${when(r.started_at)} · ${ago(r.started_at)}${r.status === 'running' ? ' · updating live' : ''}` })}
       <div class="wrap page"><div class="card"><dl class="kv">
+        <dt>Started by</dt><dd>${trigger(r.trigger)}</dd>
         <dt>Started</dt><dd>${when(r.started_at)}</dd>
         <dt>Finished</dt><dd>${r.finished_at ? when(r.finished_at) : 'Not finished'} ${r.duration_s != null ? `(${dur(r.duration_s)})` : ''}</dd>
         <dt>Documents listed</dt><dd>${num(r.links_found)}</dd>
@@ -144,7 +200,7 @@ const views = {
       </dl></div>
       ${r.error ? `<div class="errbox"><strong>Run crashed:</strong> <span class="mono">${esc(r.error)}</span> — the full traceback is in the log below.</div>` : ''}
       <section class="section"><header><div><h2>Documents processed</h2><p>Stored or failed during this run.</p></div></header>
-        ${r.documents.length ? docsTable(r.documents) : `<div class="card"><p class="note">${r.status === 'crashed' ? 'The run stopped before processing any documents.' : r.new_docs ? 'This run predates per-run document tracking; see the Documents page.' : 'Nothing new to process.'}</p></div>`}</section>
+        ${r.documents.length ? docsTable(r.documents) : `<div class="card"><p class="note">${r.status === 'running' ? 'Documents appear here as they are stored.' : r.status === 'crashed' ? 'The run stopped before processing any documents.' : r.new_docs ? 'This run predates per-run document tracking; see the Documents page.' : 'Nothing new to process.'}</p></div>`}</section>
       <section class="section"><header><div><h2>Log</h2><p>${r.logs.length} line(s).</p></div>
         ${r.logs.length ? `<div class="seg" role="group" aria-label="Log level">
           <button type="button" data-loglevel="all" aria-pressed="true">All</button>
@@ -164,7 +220,8 @@ const views = {
       ${head({ icon: 'file', eyebrow: '<a href="#/documents">Documents</a> /', title: `DCA${d.dca_no} ${docBadge(d.status)}`,
         lede: `PBKD meeting ${day(d.meeting_date)} · ${num(d.row_count)} rows over ${num(d.pages)} pages`,
         actions: `${d.pdf_available ? `<a class="btn btn-primary" href="files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open stored PDF</a>` : ''}
-          <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">Source on NPRA</a>` })}
+          <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">Source on NPRA</a>
+          <button class="btn" type="button" data-action="extract" data-dca="${d.dca_no}">Re-extract</button>` })}
       <div class="wrap page">
       ${d.error ? `<div class="errbox"><strong>Last attempt failed:</strong> ${esc(d.error)}</div>` : ''}
       <div class="grid2">
@@ -202,14 +259,15 @@ const views = {
   },
 };
 
-function runsTable(runs) {
+/** compact: the narrower overview card drops "By" and "Listed"; the Runs page shows all. */
+function runsTable(runs, { compact = false } = {}) {
   if (!runs.length) return '<div class="card"><p class="empty">No runs yet.</p></div>';
   return `<div class="tw"><table>
-    <thead><tr><th>Run</th><th>Started</th><th>Duration</th><th>Listed</th><th>New</th><th>Rows</th><th>Issues</th><th>Status</th></tr></thead>
+    <thead><tr><th>Run</th><th>Started</th>${compact ? '' : '<th>By</th>'}<th>Duration</th>${compact ? '' : '<th>Listed</th>'}<th>New</th><th>Rows</th><th>Issues</th><th>Status</th></tr></thead>
     <tbody>${runs.map((r) => `<tr class="link" data-href="#/runs/${r.id}">
       <td class="nw"><a href="#/runs/${r.id}">#${r.id}</a></td>
-      <td class="nw">${when(r.started_at)}</td><td class="n">${dur(r.duration_s)}</td>
-      <td class="n">${num(r.links_found)}</td><td class="n">${num(r.new_docs)}</td><td class="n">${num(r.rows_inserted)}</td>
+      <td class="nw">${when(r.started_at)}</td>${compact ? '' : `<td class="nw">${trigger(r.trigger)}</td>`}<td class="n">${dur(r.duration_s)}</td>
+      ${compact ? '' : `<td class="n">${num(r.links_found)}</td>`}<td class="n">${num(r.new_docs)}</td><td class="n">${num(r.rows_inserted)}</td>
       <td class="n">${r.problems ? `<span class="badge b-warn">${r.problems}</span>` : (r.log_lines ? '0' : '<span title="No log stored for this run">–</span>')}</td>
       <td>${runBadge(r.status)}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -333,10 +391,13 @@ async function render() {
   const ex = document.getElementById('explorer');
   if (ex) await mountExplorer(ex, params);
   if (section === 'logs') await mountLogs(params);
+  syncExtractButtons();
 }
 
 main.addEventListener('click', (e) => {
   if (e.target.closest('[data-action="refresh"]')) { render(); return; }
+  const ex = e.target.closest('[data-action="extract"]');
+  if (ex) { if (!ex.disabled) startExtraction(ex); return; }
   if (e.target.closest('[data-action="reload-sched"]')) { loadSched(); return; }
   const lvl = e.target.closest('[data-loglevel]');
   if (lvl) {
