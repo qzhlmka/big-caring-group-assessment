@@ -20,6 +20,11 @@ HL_DIST = ROOT / "healthlink" / "frontend" / "dist" / "frontend" / "browser"
 NPRA = ROOT / "npra-monitor"
 sys.path[:0] = [str(HL_BACKEND), str(NPRA)]
 
+from portal.env import load_env  # noqa: E402
+
+# ANTHROPIC_API_KEY and other settings can live in .env at the repo root (kept out of git).
+ENV_LOADED = load_env(ROOT / ".env")
+
 from fastapi import FastAPI  # noqa: E402
 from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -87,6 +92,8 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
     args = ap.parse_args()
+    if ENV_LOADED:
+        print(f"\n  Loaded from .env: {', '.join(ENV_LOADED)}")
     print(f"\n  Assessment site: http://{args.host}:{args.port}\n")
     uvicorn.run(create_site(), host=args.host, port=args.port, log_level="warning")
 
