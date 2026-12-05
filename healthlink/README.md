@@ -38,7 +38,7 @@ Open http://localhost:4200. API docs: http://localhost:8000/docs.
 Tests:
 
 ```bash
-cd backend && .venv/bin/python -m pytest -q      # 22 API tests
+cd backend && .venv/bin/python -m pytest -q      # 23 API tests
 cd frontend && npx ng test --watch=false         # time-formatting tests
 ```
 

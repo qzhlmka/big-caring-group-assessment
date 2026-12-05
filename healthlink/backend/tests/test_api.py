@@ -102,7 +102,7 @@ def test_validation_errors(client, over):
 def test_doctor_view_includes_other_patients_and_new_bookings(client):
     rows = client.get("/api/doctors/d-aiman-rashid/consultations").json()
     patients = {r["patient"]["name"] for r in rows}
-    assert {"John Ong", "Nur Aisyah Kamal"} <= patients
+    assert {"John Ong", "Lee Wei Ming", "Siti Hajar Osman"} <= patients
     assert all(r["doctor"]["id"] == "d-aiman-rashid" for r in rows)
     # every seeded upcoming slot is inside clinic hours
     for r in rows:
@@ -111,6 +111,23 @@ def test_doctor_view_includes_other_patients_and_new_bookings(client):
     created = book(client).json()
     rows = client.get("/api/doctors/d-aiman-rashid/consultations").json()
     assert created["id"] in [r["id"] for r in rows]
+
+
+def test_each_doctor_has_their_own_patients(client):
+    """Demo queues: no other patient appears under two doctors, and the
+    paediatrician only sees children."""
+    seen = {}
+    for d in client.get("/api/doctors").json():
+        rows = client.get(f"/api/doctors/{d['id']}/consultations").json()
+        others = {r["patient"]["id"] for r in rows if r["patient"]["id"] != "p-001"}
+        assert others, f"{d['name']} has no seeded patients"
+        for pid in others:
+            assert pid not in seen, f"{pid} seeded for both {seen[pid]} and {d['name']}"
+            seen[pid] = d["name"]
+        if d["specialty"] == "Paediatrics":
+            assert all(r["patient"]["age"] < 18 for r in rows)
+    counts = {len([1 for v in seen.values() if v == n]) for n in set(seen.values())}
+    assert len(counts) > 1  # queues are not all the same length
 
 
 def test_patient_view_still_only_shows_own_bookings(client):

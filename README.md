@@ -49,7 +49,7 @@ pull requests, and on demand from the Actions tab, on a clean machine:
 
 | Job | What it runs |
 |---|---|
-| Python tests (3.9) and (3.12) | NPRA monitor tests (29) and HealthLink API tests (22). 3.9 is the oldest version supported; it runs on `ubuntu-22.04` because `ubuntu-latest` no longer provides it. |
+| Python tests (3.9) and (3.12) | NPRA monitor tests (29) and HealthLink API tests (23). 3.9 is the oldest version supported; it runs on `ubuntu-22.04` because `ubuntu-latest` no longer provides it. |
 | HealthLink frontend | Unit tests, then the production build with `--base-href /healthlink/`, as the combined site serves it. |
 
 The tests never call NPRA: extraction is exercised with a fake process, and the checks

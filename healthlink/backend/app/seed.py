@@ -6,17 +6,72 @@ from typing import List
 
 PATIENT = {"id": "p-001", "name": "John Ong", "initials": "JO", "role": "Patient"}
 
-# Other (fictional) patients, so the doctor view has a realistic queue.
-PATIENTS = {
-    "p-001": {"id": "p-001", "name": "John Ong", "age": 34, "sex": "Male"},
-    "p-002": {"id": "p-002", "name": "Nur Aisyah Kamal", "age": 28, "sex": "Female"},
-    "p-003": {"id": "p-003", "name": "Lee Wei Ming", "age": 61, "sex": "Male"},
-    "p-004": {"id": "p-004", "name": "Kavitha Raman", "age": 45, "sex": "Female"},
-    "p-005": {"id": "p-005", "name": "Ahmad Faiz Zulkifli", "age": 39, "sex": "Male"},
-    # Children, for the paediatrician (booked by a parent).
-    "p-006": {"id": "p-006", "name": "Aryan Kumar", "age": 6, "sex": "Male"},
-    "p-007": {"id": "p-007", "name": "Sofea Imani", "age": 3, "sex": "Female"},
-    "p-008": {"id": "p-008", "name": "Ethan Chong", "age": 9, "sex": "Male"},
+def _p(pid: str, name: str, age: int, sex: str) -> dict:
+    return {"id": pid, "name": name, "age": age, "sex": sex}
+
+
+# Other (fictional) patients, so each doctor view has its own realistic queue.
+PATIENTS = {p["id"]: p for p in [
+    _p("p-001", "John Ong", 34, "Male"),
+    # General Practitioner
+    _p("p-002", "Nur Aisyah Kamal", 28, "Female"),
+    _p("p-010", "Muthu Krishnan", 52, "Male"),
+    _p("p-011", "Chloe Wong", 24, "Female"),
+    _p("p-012", "Hafiz Rahman", 31, "Male"),
+    # Family Medicine
+    _p("p-003", "Lee Wei Ming", 61, "Male"),
+    _p("p-013", "Siti Hajar Osman", 36, "Female"),
+    _p("p-014", "Ravi Chandran", 45, "Male"),
+    # Internal Medicine
+    _p("p-004", "Kavitha Raman", 45, "Female"),
+    _p("p-015", "Tan Ah Kow", 68, "Male"),
+    _p("p-016", "Norazlina Yusof", 50, "Female"),
+    _p("p-017", "Gurpreet Kaur", 57, "Female"),
+    _p("p-005", "Ahmad Faiz Zulkifli", 39, "Male"),
+    # Paediatrics (booked by a parent)
+    _p("p-006", "Aryan Kumar", 6, "Male"),
+    _p("p-007", "Sofea Imani", 3, "Female"),
+    _p("p-008", "Ethan Chong", 9, "Male"),
+    # Dermatology
+    _p("p-018", "Amelia Lim", 19, "Female"),
+    _p("p-019", "Kumaran Pillai", 43, "Male"),
+    _p("p-020", "Farhana Ismail", 33, "Female"),
+]}
+
+# Each doctor's queue: different patients, reasons that fit the specialty, and
+# different lengths. ("slot", n) = the n-th open clinic slot from now (kept
+# within the next ~5 hours of clinic time); ("day", d, h, m) = a fixed local time
+# d days from today (negative = already happened).
+QUEUES = {
+    "d-sarah-lim": [
+        ("p-002", "video", ("slot", 2), "Fever 38.2°C and body aches since last night."),
+        ("p-010", "chat", ("slot", 5), "Sore throat and dry cough for 4 days, no fever."),
+        ("p-011", "chat", ("slot", 8), "Vomiting and diarrhoea since yesterday after eating out."),
+        ("p-012", "video", ("day", -1, 10, 0), "Sprained ankle playing futsal; swelling and pain on walking."),
+    ],
+    "d-aiman-rashid": [
+        ("p-003", "chat", ("slot", 3), "Refill of blood pressure medication (amlodipine 5mg)."),
+        ("p-013", "video", ("slot", 6), "Cholesterol results after 3 months of diet changes."),
+        ("p-014", "video", ("day", -2, 11, 30), "Annual health screening results review."),
+    ],
+    "d-priya-nair": [
+        ("p-004", "video", ("slot", 2), "HbA1c came back at 8.1%; review of diabetes medication."),
+        ("p-015", "video", ("slot", 4), "Short of breath when climbing stairs for two weeks."),
+        ("p-016", "chat", ("slot", 7), "Thyroid blood test (TSH) results follow-up."),
+        ("p-017", "chat", ("slot", 9), "Home blood pressure readings around 150/95 this week."),
+        ("p-005", "chat", ("day", -1, 11, 0), "Heartburn after most meals for a month."),
+    ],
+    "d-farah-hakim": [
+        ("p-006", "video", ("slot", 2), "Fever up to 38.5°C since yesterday, eating less than usual."),
+        ("p-007", "video", ("slot", 5), "Red, itchy rash on cheeks and behind the knees."),
+        ("p-008", "chat", ("slot", 8), "Wheezing at night after a cold; has used an inhaler before."),
+        ("p-006", "video", ("day", -1, 11, 0), "Ear pain on the left side, pulling at ear."),
+    ],
+    "d-daniel-tan": [
+        ("p-018", "video", ("slot", 3), "Acne on cheeks and jaw, no better after 2 months of pharmacy cream."),
+        ("p-019", "video", ("slot", 6), "A mole on my back has changed shape and darkened."),
+        ("p-020", "video", ("day", -1, 15, 0), "Itchy rash on both forearms; follow-up on the steroid cream."),
+    ],
 }
 
 # Consultation hours in clinic local time (Malaysia, UTC+8, no DST).
@@ -66,37 +121,19 @@ def seed_consultations(now_utc: datetime) -> List[dict]:
     # Upcoming slots for other patients, always inside clinic hours.
     nxt = _next_open_slots(now_utc, 12)
 
-    def other(i: int, patient: str, doctor: str, type_: str, slot_idx: int, reason: str) -> dict:
-        return {"id": f"c-seed-o{i}", "patient_id": patient, "doctor_id": doctor, "type": type_,
-                "scheduled_at": nxt[slot_idx].strftime("%Y-%m-%dT%H:%M:%SZ"),
-                "duration_minutes": 30, "reason": reason, "created_at": at(-1, 9)}
-
     others = []
-    for doc_n, doctor in enumerate(d["id"] for d in DOCTORS):
-        if doctor == "d-farah-hakim":  # paediatrics: child patients only
-            others += [
-                other(doc_n * 10 + 1, "p-006", doctor, "video", 1 + doc_n % 2,
-                      "Fever up to 38.5°C since yesterday, eating less than usual."),
-                other(doc_n * 10 + 2, "p-007", doctor, "video", 3 + doc_n % 3,
-                      "Red, itchy rash on cheeks and behind the knees."),
-                other(doc_n * 10 + 3, "p-008", doctor, "chat", 6 + doc_n % 4,
-                      "Wheezing at night after a cold; has used an inhaler before."),
-            ]
-            others.append({"id": f"c-seed-o{doc_n * 10 + 4}", "patient_id": "p-006", "doctor_id": doctor,
-                           "type": "video", "scheduled_at": at(-1, 11), "duration_minutes": 30,
-                           "reason": "Ear pain on the left side, pulling at ear.", "created_at": at(-2, 9)})
-            continue
-        others += [
-            other(doc_n * 10 + 1, "p-002", doctor, "video", 1 + doc_n % 2,
-                  "Rash on both forearms for a week, itchy at night."),
-            other(doc_n * 10 + 2, "p-003", doctor, "chat", 3 + doc_n % 3,
-                  "Need refill of blood pressure medication (amlodipine 5mg)."),
-            other(doc_n * 10 + 3, "p-004", doctor, "video", 6 + doc_n % 4,
-                  "Follow-up on HbA1c results from last month."),
-        ]
-        others.append({"id": f"c-seed-o{doc_n * 10 + 4}", "patient_id": "p-005", "doctor_id": doctor,
-                       "type": "chat", "scheduled_at": at(-1, 11), "duration_minutes": 30,
-                       "reason": "Lower back pain after lifting, 3 days.", "created_at": at(-2, 9)})
+    for doctor, queue in QUEUES.items():
+        for n, (patient, type_, when, reason) in enumerate(queue, start=1):
+            if when[0] == "slot":
+                scheduled = nxt[when[1]].strftime("%Y-%m-%dT%H:%M:%SZ")
+                created = at(-1, 9)
+            else:
+                _, days, hour, minute = when
+                scheduled = at(days, hour, minute)
+                created = at(days - 1, 9)
+            others.append({"id": f"c-seed-{doctor[2:]}-{n}", "patient_id": patient, "doctor_id": doctor,
+                           "type": type_, "scheduled_at": scheduled, "duration_minutes": 30,
+                           "reason": reason, "created_at": created})
 
     return others + [
         {"id": "c-seed-1", "patient_id": PATIENT["id"], "doctor_id": "d-sarah-lim",

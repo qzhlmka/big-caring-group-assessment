@@ -25,7 +25,7 @@ Where I'd trust it least is unattended data extraction, so in production I'd kee
 
 ## Tests and CI
 
-- **What runs:** every push and pull request runs GitHub Actions CI on a clean machine: the NPRA monitor tests (29), the HealthLink API tests (22), the HealthLink frontend unit tests and its production build (as served by the combined site). The Python tests run on 3.9, the oldest version the README supports, and on 3.12.
+- **What runs:** every push and pull request runs GitHub Actions CI on a clean machine: the NPRA monitor tests (29), the HealthLink API tests (23), the HealthLink frontend unit tests and its production build (as served by the combined site). The Python tests run on 3.9, the oldest version the README supports, and on 3.12.
 - **What the tests cover:** the PDF parsing rules and data quirks (mid-word breaks, Excel serial dates, status wording), idempotent re-runs, crash capture with tracebacks, the dashboard API and the guards on manual extraction; and for HealthLink, booking validation, clinic hours, double-booking and the doctor view. Tests that need NPRA or the real PDFs use fakes or are skipped, so CI never depends on the government site being up.
 - **What it caught:** a run went red when GitHub's `ubuntu-latest` image moved to Ubuntu 26.04, which no longer provides Python 3.9, so the 3.9 job failed at setup. It now runs on `ubuntu-22.04`, and all three jobs are green.
 
