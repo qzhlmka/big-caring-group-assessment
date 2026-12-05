@@ -21,34 +21,56 @@ What I double-checked myself: clicking through the doctor view, I noticed every 
 I questioned the first draft of this reflection, which presented checking the AI had done as my own, and had it rewritten to match what happened.
 When a CI run went red, I had the cause confirmed (GitHub's default runner no longer ships Python 3.9) before accepting the fix.
 Why: AI output fails quietly where it looks plausible, in data and demo content, and tests written from the same assumptions share its mistakes; one AI-written test was itself wrong.
-The scope calls were mine: the doctor view, a dashboard with on-demand checks, one site with tabs, and a plain-language Part 2 for non-technical readers.
+The scope calls were mine: the doctor view, on-demand checks, the two human-review steps, one site with tabs, and a plain-language Part 2 for non-technical readers.
 I chose to run the daily schedule locally for now, after a cloud version was tested, and listed cloud hosting as a limitation.
 Where I'd trust it least is acting unsupervised, so both parts now stop for a person: each new NPRA list waits for approval, and red-flag bookings wait for a nurse.
-
-## Part 2: how the monitor runs
-
-- **Schedule:** a launchd job on my Mac runs `scripts/run-monitor.sh` every day at 12:00 noon. If the Mac was asleep at that time, it runs once on wake. NPRA publishes roughly monthly with no feed or webhook, so a daily check finds a new issue within a day.
-- **Each run:** `npra run` reads the listing and stores only documents not yet in the database, so a quiet day changes nothing. When a new document is stored, the CSV export and database overview are refreshed and a macOS notification announces it. A failed run also sends a notification, and the failed document is retried the next day.
-- **On demand:** the dashboard's *Check for new lists now* button checks NPRA immediately, and *Download again* on a monthly list re-reads that one PDF (for example after a parser fix). Both start the same `npra run` command as a separate process and open that check's page, which updates live. Only one run can go at a time, including a scheduled one already in progress, and every run records whether it was scheduled, manual or started from the command line.
-- **Limitation:** it only runs while this Mac is on, and alerts appear on this machine only. With hosting resources, the same command can run in the cloud unchanged (GitHub Actions, a cloud scheduler, or cron on a small VM) with email or Slack alerts. A GitHub Actions version was built and tested end to end; it's in the repo history (commits `69836f6`–`6b03dcd`).
-
-## Where a person stays in the loop
-
-- **Part 1, red-flag triage:** if the reason for visit mentions an emergency sign (chest pain, severe breathlessness, stroke signs, suicidal thoughts and others, in English and Malay), the patient is told to call 999 and the booking is held. A clinician then clears it for an online consultation or refers the patient to emergency care.
-- **Part 2, new-list review:** each newly collected list stays out of search and the export until someone compares a sample of its products with the PDF and approves it. The review screen points out anything unusual first.
-
-## Tests and CI
-
-- **What runs:** every push and pull request runs GitHub Actions CI on a clean machine: the NPRA monitor tests (36), the HealthLink API tests (43), the HealthLink frontend unit tests and its production build (as served by the combined site). The Python tests run on 3.9, the oldest version the README supports, and on 3.12.
-- **What the tests cover:** the PDF parsing rules and data quirks (mid-word breaks, Excel serial dates, status wording), idempotent re-runs, crash capture with tracebacks, the dashboard API and the guards on manual extraction; and for HealthLink, booking validation, clinic hours, double-booking and the doctor view. Tests that need NPRA or the real PDFs use fakes or are skipped, so CI never depends on the government site being up.
-- **What it caught:** a run went red when GitHub's `ubuntu-latest` image moved to Ubuntu 26.04, which no longer provides Python 3.9, so the 3.9 job failed at setup. It now runs on `ubuntu-22.04`, and all three jobs are green.
 
 ## MyHealthAdvisor feedback
 
 On the platform rather than just the site; based on myhealthadvisor.com.my and MyHA's App Store and Google Play listings, as I haven't used the app.
 
-1. **Works: one connected journey.** Consultation, e-prescription, referral and partner-pharmacy delivery (BIG, CARiNG and others) share one patient record; most telehealth apps stop at the video call.
+1. **Works: one connected journey.** Consultation, e-prescription, referral and partner-pharmacy delivery (BIG, CARiNG and others) share one patient record; many telehealth apps stop at the video call.
 2. **Improve: sign-up reliability.** The App Store review says sign-up got "stucked at the verification code". Track code delivery by network and offer a fallback (WhatsApp, email or a call).
 3. **Improve: reach.** The iOS app is English-only, needs iOS 18.6+, declares no accessibility support, and Android has about 100+ installs. Bahasa Malaysia, Chinese and Tamil, older phones, large text, and caregiver accounts would reach elderly and chronic-care patients.
 4. **Improve: medication safety.** MyHA already holds allergies, medicines and prescriptions, so it can flag conflicts when prescribing and dispensing, and alert patients to NPRA recalls of products they bought, using data like the Part 2 monitor's.
 5. **Improve: chronic-care continuity.** Refill reminders and follow-up prompts before a prescription runs out, stock checks across partner outlets before choosing courier or self-collect, and a one-tap record export for hospital visits.
+
+---
+
+## More on the build (optional reading)
+
+### Where a person stays in the loop
+
+Both parts automate the routine work but stop for a person at the step where a silent mistake would matter most.
+
+**Part 1, red-flag triage.** A video or chat consultation is the wrong place for an emergency.
+- *Trigger:* the reason for visit mentions an emergency sign, in English or Malay: chest pain, severe breathlessness, stroke signs, fainting or seizures, severe bleeding, a severe allergic reaction, suicidal thoughts, overdose, a fever in a young baby, or a head injury.
+- *What happens:* instead of a confirmation, the patient sees "this may need urgent care" with a **Call 999** button, and the booking shows as *Awaiting nurse review*. It keeps its slot but isn't confirmed.
+- *The person's decision:* in the doctor workspace's *Needs review first* queue, a clinician either clears it for the online consultation or refers the patient to emergency care, which frees the slot. Either way they add a note the patient can see.
+- *Design choice:* the matching errs towards flagging, because a false alarm costs a nurse a minute while a miss could cost far more. Ordinary reasons such as breathlessness on stairs or a child's fever are tested not to trigger it.
+
+**Part 2, review before a new list is used.** Extraction can fail quietly: a misread column still produces neat-looking rows.
+- *Trigger:* every newly collected list, and any list downloaded or re-read again.
+- *What happens:* the list is marked *Needs review*, and its products stay out of product search and the CSV export.
+- *The person's decision:* the review screen lists warning signs first (an unusual product count, unknown approval types or categories, unreadable dates), then a sample of products with links to their pages in the PDF. The reviewer approves it, or rejects it with a note saying what didn't match. Approving adds the list to search and refreshes the export.
+
+**Try it in two minutes:**
+1. In Part 1, book with the reason "chest pain since this morning".
+2. Switch to the Doctor view and pick that doctor to see the held booking.
+3. In Part 2, open any monthly list and press *Download again* to see the review screen. Downloading needs Playwright's browser installed; see the README.
+
+### Part 2: how the monitor runs
+
+- **Schedule:** a launchd job on my Mac runs `scripts/run-monitor.sh` every day at 12:00 noon. If the Mac was asleep at that time, it runs once on wake. NPRA publishes roughly monthly with no feed or webhook, so a daily check finds a new list within a day.
+- **Each run:** `npra run` reads NPRA's page and stores only lists not yet in the database, so a quiet day changes nothing. A new list is stored as *Needs review*, and a macOS notification says it's waiting. A failed run also sends a notification, and the failed list is retried the next day.
+- **On demand:** the dashboard's *Check for new lists now* button checks NPRA immediately, and *Download again* on a monthly list re-reads that one PDF (for example after a parser fix). Both start the same `npra run` command as a separate process and open that check's page, which updates live. Only one check runs at a time, including the automatic one, and each check records whether it was automatic, manual or from the command line.
+- **Limitation:** it only runs while this Mac is on, and alerts appear on this machine only. With hosting resources, the same command can run in the cloud unchanged (GitHub Actions, a cloud scheduler, or cron on a small VM) with email or Slack alerts. A GitHub Actions version was built and tested end to end; it's in the repo history (commits `69836f6`–`6b03dcd`).
+
+### Tests and CI
+
+- **What runs:** every push and pull request runs GitHub Actions CI on a clean machine: the NPRA monitor tests (36), the HealthLink API tests (43), the HealthLink frontend unit tests and its production build (as served by the combined site). The Python tests run on 3.9, the oldest version the README supports, and on 3.12.
+- **What the tests cover:**
+  - NPRA monitor: the PDF parsing rules and data quirks (mid-word breaks, Excel serial dates, status wording), safe re-runs, crash capture with tracebacks, the dashboard API, the guards on manual checks, and the review step (pending lists hidden, warning signs, approve and reject, the export refresh).
+  - HealthLink: booking validation, clinic hours, double-booking, the doctor view, and red-flag triage (emergency phrases in English and Malay are held, ordinary ones aren't).
+  - Tests that need NPRA or the real PDFs use fakes or are skipped, so CI never depends on the government site being up.
+- **What it caught:** a run went red when GitHub's `ubuntu-latest` image moved to Ubuntu 26.04, which no longer provides Python 3.9, so the 3.9 job failed at setup. It now runs on `ubuntu-22.04`, and all three jobs are green.
