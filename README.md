@@ -21,6 +21,7 @@ python3 -m venv .venv
 .venv/bin/python -m npra export     # data/approvals.csv
 .venv/bin/python -m npra reparse    # re-apply the parser to stored PDFs, no network
 .venv/bin/python -m npra snapshot   # data/db-overview.html + .png: one-page view of the DB
+.venv/bin/python -m npra report     # summary of the latest run
 .venv/bin/python -m pytest -q
 ```
 
@@ -32,26 +33,47 @@ NPRA has no feed or webhook and publishes roughly monthly with no fixed date, so
 the monitor polls daily. Because `run` is idempotent, a quiet day costs one page
 load and changes nothing.
 
-**GitHub Actions** ([`.github/workflows/monitor.yml`](.github/workflows/monitor.yml))
-runs every day at 08:17 Malaysia time, or on demand from the Actions tab:
+It runs locally on a Mac, scheduled with **launchd** (macOS's scheduler):
 
-1. `npra run` checks the listing and stores only new documents.
-2. `npra ci-report` writes a summary to the job page and tells later steps what changed.
-3. If there is a new document: refresh `approvals.csv` and the snapshot, commit them
-   with `npra.sqlite3`, and open an issue such as *"New NPRA approvals: DCA427 (512 rows)"*.
-4. If the run failed (site down, page redesigned, parse check failed): open or update
-   one "NPRA monitor failing" issue and mark the run red.
-
-`data/npra.sqlite3` is committed so each run knows what is already stored. Quiet days
-are not committed; they show in the Actions tab only.
-
-**Locally**, the same thing with cron (08:00 daily):
-
-```
-0 8 * * * cd /path/to/npra-monitor && .venv/bin/python -m npra run >> data/monitor.log 2>&1
+```bash
+scripts/schedule.sh install     # daily at 08:17 (NPRA_HOUR / NPRA_MINUTE to change)
+scripts/schedule.sh run-now     # trigger it immediately
+scripts/schedule.sh status      # loaded? last exit code?
+scripts/schedule.sh uninstall
 ```
 
-`run` exits non-zero if any document failed, so a scheduler can alert on it.
+Each run calls [`scripts/run-monitor.sh`](scripts/run-monitor.sh), which:
+
+1. runs `npra run` (checks the listing, stores only new documents);
+2. reads the result with `npra report`;
+3. if a new document was stored: refreshes `data/approvals.csv` and the snapshot, and
+   shows a macOS notification such as *"New NPRA approvals: DCA427: 512 rows stored"*;
+4. if the run failed (site down, page redesigned, a parse check failed): shows a
+   *"NPRA monitor failed"* notification. The failed document is retried next run.
+
+Everything is appended to `data/monitor.log`. launchd is used rather than cron because
+a run missed while the Mac was asleep happens once on wake.
+
+## Limitations
+
+- **Runs only while this Mac is on.** A missed time during sleep is caught up on wake,
+  but nothing runs while the Mac is shut down, and alerts are desktop notifications
+  on this machine only. With hosting resources, the same `npra run` could be moved to
+  the cloud unchanged: a scheduled job (e.g. GitHub Actions, a cloud scheduler with a
+  container, or cron on a small VM) with the database on persistent storage or a
+  managed database, and alerts by email/Slack. A GitHub Actions version was built and
+  tested end to end (see commits `69836f6`–`6b03dcd`), then disabled in favour of
+  running locally.
+- **Polling, not push.** NPRA offers no feed or webhook, so new documents are found
+  within a day of publication, not instantly.
+- **Tied to the page structure.** Discovery relies on PDF links whose text contains
+  `DCA<number>`. A redesign breaks discovery, but the run fails loudly rather than
+  reporting "nothing new".
+- **Known table layout.** Parsing maps columns by their Malay headers and validates
+  row numbering. A new layout fails validation and is not stored, rather than being
+  stored wrong; it would need a parser update.
+- **Categories are matched against an observed list.** A new category is stored as
+  published and flagged by `npra stats`, so the canonical list needs occasional review.
 
 ## Result of the first backfill (5 Dec 2026)
 

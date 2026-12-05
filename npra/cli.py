@@ -101,10 +101,10 @@ def cmd_reparse(args: argparse.Namespace) -> int:
     return 1 if failures else 0
 
 
-def cmd_ci_report(args: argparse.Namespace) -> int:
-    """Summarise the latest run for CI: markdown on stdout, key=value pairs to
-    $GITHUB_OUTPUT when set (new_docs, rows, failures, dca_list)."""
-    import os
+def cmd_report(args: argparse.Namespace) -> int:
+    """Summarise the latest run: markdown on stdout, and with --kv FILE the
+    key=value pairs new_docs, rows, failures, finished, dca_list (used by
+    scripts/run-monitor.sh to decide whether to notify)."""
     conn = db.connect(args.db)
     run = conn.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone()
     if run is None:
@@ -120,7 +120,7 @@ def cmd_ci_report(args: argparse.Namespace) -> int:
              f"{run['new_docs'] or 0} new, {run['rows_inserted'] or 0:,} rows added, "
              f"{run['failures'] or 0} failed."]
     if run["finished_at"] is None:
-        lines.append("\nThe run did not finish (crashed before completing). See the job log.")
+        lines.append("\nThe run did not finish (crashed before completing). See data/monitor.log.")
     if new:
         lines.append("\n| Document | Meeting date | Rows |\n|---|---|---|")
         lines += [f"| DCA{d['dca_no']} | {d['meeting_date']} | {d['row_count']:,} |" for d in new]
@@ -129,9 +129,8 @@ def cmd_ci_report(args: argparse.Namespace) -> int:
         lines += [f"- DCA{f['dca_no']}: {f['error']}" for f in failed]
     print("\n".join(lines))
 
-    out = os.environ.get("GITHUB_OUTPUT")
-    if out:
-        with open(out, "a", encoding="utf-8") as fh:
+    if args.kv:
+        with open(args.kv, "w", encoding="utf-8") as fh:
             fh.write(f"new_docs={len(new)}\n")
             fh.write(f"rows={sum(d['row_count'] for d in new)}\n")
             fh.write(f"failures={len(failed)}\n")
@@ -216,8 +215,9 @@ def main(argv=None) -> int:
     rp = sub.add_parser("reparse", help="re-parse stored PDFs without downloading")
     rp.set_defaults(func=cmd_reparse)
 
-    ci = sub.add_parser("ci-report", help="summarise the latest run (for scheduled CI)")
-    ci.set_defaults(func=cmd_ci_report)
+    rep = sub.add_parser("report", help="summarise the latest run")
+    rep.add_argument("--kv", type=Path, help="also write key=value results to this file")
+    rep.set_defaults(func=cmd_report)
 
     sn = sub.add_parser("snapshot", help="render a screenshot-ready overview (HTML + PNG)")
     sn.add_argument("--out", type=Path, default=Path("data/db-overview.html"))

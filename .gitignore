@@ -2,5 +2,6 @@
 __pycache__/
 .pytest_cache/
 data/pdfs/
-# data/npra.sqlite3 is committed on purpose: the scheduled workflow needs it
-# to know which documents are already stored.
+data/*.sqlite3
+data/monitor.log
+data/launchd.err
