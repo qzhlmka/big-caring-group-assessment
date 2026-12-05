@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse 
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: E402
 
-from app.main import create_app as create_healthlink  # noqa: E402  (healthlink/backend/app)
+from app.main import create_live_app as create_healthlink  # noqa: E402  (healthlink/backend/app)
 from npra.web.app import create_app as create_npra  # noqa: E402
 
 
@@ -61,7 +61,7 @@ def create_site() -> FastAPI:
     def notes_md():
         return notes.read_text(encoding="utf-8") if notes.exists() else "SUBMISSION.md not found."
 
-    healthlink = create_healthlink()
+    healthlink = create_healthlink()  # with its AI features (see healthlink/backend/app/claude.py)
     if (HL_DIST / "index.html").exists():
         healthlink.mount("/", SPAStaticFiles(directory=HL_DIST, html=True), name="healthlink-ui")
     else:

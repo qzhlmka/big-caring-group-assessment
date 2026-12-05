@@ -4,6 +4,10 @@ export type ConsultationStatus = 'scheduled' | 'completed' | 'needs_review' | 'r
 
 export interface Triage {
   flags: string[];
+  /** The subset of flags raised only by the AI check, which the keyword patterns missed. */
+  ai_flags: string[];
+  /** The AI's one-sentence explanation for the nurse, when it raised a flag. */
+  ai_why: string | null;
   review: 'held' | 'cleared' | 'redirected' | null;
   note: string | null;
   reviewed_at: string | null;
@@ -56,6 +60,22 @@ export interface PatientSummary {
 /** Doctor-side row: same consultation, plus who the patient is. */
 export interface DoctorConsultation extends Consultation {
   patient: PatientSummary;
+}
+
+/** A booking the assistant proposes; it isn't booked until the patient confirms. */
+export interface AssistantProposal {
+  doctor: { id: string; name: string; specialty: string };
+  type: ConsultationType;
+  scheduled_at: string;
+  reason: string;
+}
+
+export interface AssistantReply {
+  conversation_id: string;
+  reply: string;
+  proposal: AssistantProposal | null;
+  /** Set by code (not the AI) when the patient's message mentions a red-flag symptom. */
+  emergency: { flags: string[]; advice: string } | null;
 }
 
 export interface BookingRequest {

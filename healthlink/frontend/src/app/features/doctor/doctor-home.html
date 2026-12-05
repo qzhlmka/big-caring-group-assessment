@@ -164,6 +164,11 @@
             <h3>Held by red-flag triage</h3>
             <p>The reason mentions <strong>{{ t.flags.join(', ') }}</strong>. The patient was shown emergency
               guidance (call 999) and the booking is not confirmed until someone reviews it.</p>
+            @if (t.ai_flags.length) {
+              <p class="ai-note"><strong>Raised by the AI check:</strong> {{ t.ai_flags.join(', ') }}.
+                @if (t.ai_why) { {{ t.ai_why }} }
+                The keyword check didn't match these words, so read the reason above yourself before deciding.</p>
+            }
             <label for="review-note">Review note (optional)</label>
             <textarea id="review-note" rows="2" placeholder="e.g. Called patient; pain is mild and known, stable."
                       [value]="reviewNote()" (input)="reviewNote.set($any($event.target).value)"></textarea>

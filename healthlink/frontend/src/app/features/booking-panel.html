@@ -108,6 +108,11 @@
         @if (triedSubmit() && reasonError()) { <p class="field-error">{{ reasonError() }}</p> } @else { <span></span> }
         <span class="count" id="reason-count" aria-live="polite">{{ reasonLength() }}/{{ reasonMax }}</span>
       </div>
+      @if (ai.hasKey()) {
+        <!-- Demo-only: shown to testers who added a Claude key in AI settings. -->
+        <p class="ai-try">Testing the AI second opinion?
+          <button type="button" (click)="reason.set(triageExample)">Use the AI test example</button></p>
+      }
     </div>
 
     @if (serverError()) {

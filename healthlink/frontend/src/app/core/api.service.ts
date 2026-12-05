@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import {
-  Availability, BookingRequest, Consultation, Doctor, DoctorConsultation, Patient,
+  AssistantReply, Availability, BookingRequest, Consultation, Doctor, DoctorConsultation, Patient,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -37,6 +37,12 @@ export class ApiService {
   reviewConsultation(id: string, decision: 'cleared' | 'redirected', note = ''): Observable<Consultation> {
     return this.http.post<Consultation>(`${this.base}/consultations/${encodeURIComponent(id)}/review`,
       { decision, note }, { headers: { 'X-Requested-With': 'healthlink' } });
+  }
+
+  /** One message to the booking assistant (an AI agent). It proposes; it never books. */
+  askAssistant(message: string, conversationId: string | null): Observable<AssistantReply> {
+    return this.http.post<AssistantReply>(`${this.base}/assistant`,
+      { message, conversation_id: conversationId }, { headers: { 'X-Requested-With': 'healthlink' } });
   }
 
   book(body: BookingRequest): Observable<Consultation> {

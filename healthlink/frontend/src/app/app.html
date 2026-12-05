@@ -18,6 +18,11 @@
       }
     </nav>
 
+    <button class="ai-btn" type="button" (click)="ai.settingsOpen.set(true)"
+            [attr.aria-label]="'AI settings: ' + (ai.hasKey() ? 'key set' : 'no key')">
+      <span class="ai-dot" [class.on]="ai.hasKey()" aria-hidden="true"></span>AI settings
+    </button>
+
     <!-- Demo-only switch: the real product would be two apps with separate sign-in. -->
     <div class="view-switch" role="group" aria-label="Demo view">
       <span class="view-label">Demo view</span>
@@ -37,6 +42,10 @@
 <main id="main">
   <router-outlet />
 </main>
+
+@if (ai.settingsOpen()) {
+  <hl-ai-settings />
+}
 
 <div class="toast-region" aria-live="polite" role="status">
   @if (toast.message(); as m) {

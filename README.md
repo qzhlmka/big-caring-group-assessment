@@ -8,7 +8,7 @@ Both parts of the take-home, served as one site with a tab for each.
 |---|---|---|
 | **Part 1 · HealthLink** | "Book a Doctor Consultation": doctor list, booking form, my consultations. Angular 21 + FastAPI. Includes a doctor-side view (header switch), and red-flag triage that holds emergency-sounding bookings for a clinician to review. | [`healthlink/`](healthlink/) |
 | **Part 2 · NPRA Monitor** | Playwright + PDF parsing of NPRA's monthly approvals into SQLite, run daily, with a plain-language dashboard of products, monthly lists, checks and issues, a button to check for new lists on demand, and a human review step before each new list is used. | [`npra-monitor/`](npra-monitor/) |
-| **Notes** | Reflection, how the monitor is scheduled, and MyHealthAdvisor feedback. | [`SUBMISSION.md`](SUBMISSION.md) |
+| **Notes** | Reflection, how the monitor is scheduled (daily, on macOS or Windows), and MyHealthAdvisor feedback. | [`SUBMISSION.md`](SUBMISSION.md) |
 
 ## Run it
 
@@ -31,6 +31,11 @@ cd npra-monitor
 ../.venv/bin/python -m npra run
 ```
 
+To run the check automatically every day, use the scheduler for your system: on macOS,
+`npra-monitor/scripts/schedule.sh install` (launchd); on Windows,
+`powershell -ExecutionPolicy Bypass -File npra-monitor\scripts\schedule.ps1 install`
+(Task Scheduler). See [`npra-monitor/README.md`](npra-monitor/README.md#scheduling).
+
 ## How it fits together
 
 `portal/server.py` mounts the two projects side by side in one FastAPI process:
@@ -49,7 +54,7 @@ pull requests, and on demand from the Actions tab, on a clean machine:
 
 | Job | What it runs |
 |---|---|
-| Python tests (3.9) and (3.12) | NPRA monitor tests (36) and HealthLink API tests (43). 3.9 is the oldest version supported; it runs on `ubuntu-22.04` because `ubuntu-latest` no longer provides it. |
+| Python tests (3.9) and (3.12) | NPRA monitor tests (41) and HealthLink API tests (85). 3.9 is the oldest version supported; it runs on `ubuntu-22.04` because `ubuntu-latest` no longer provides it. |
 | HealthLink frontend | Unit tests, then the production build with `--base-href /healthlink/`, as the combined site serves it. |
 
 The tests never call NPRA: extraction is exercised with a fake process, and the checks

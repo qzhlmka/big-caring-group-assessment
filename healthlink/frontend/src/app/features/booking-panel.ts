@@ -3,6 +3,7 @@ import {
 } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
+import { AiKey, TRIAGE_EXAMPLE } from '../core/ai-key';
 import { ApiService, errorMessage } from '../core/api.service';
 import { BookingStore } from '../core/booking.store';
 import { Consultation, ConsultationType, Doctor } from '../core/models';
@@ -24,6 +25,8 @@ const REASON_MIN = 5;
 export class BookingPanel {
   private api = inject(ApiService);
   private store = inject(BookingStore);
+  protected readonly ai = inject(AiKey);
+  protected readonly triageExample = TRIAGE_EXAMPLE;
 
   readonly doctor = input.required<Doctor>();
 
