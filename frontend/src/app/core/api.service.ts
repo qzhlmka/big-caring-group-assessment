@@ -1,0 +1,50 @@
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+
+import {
+  Availability, BookingRequest, Consultation, Doctor, DoctorConsultation, Patient,
+} from './models';
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private http = inject(HttpClient);
+  private base = '/api';
+
+  me(): Observable<Patient> {
+    return this.http.get<Patient>(`${this.base}/me`);
+  }
+
+  doctors(): Observable<Doctor[]> {
+    return this.http.get<Doctor[]>(`${this.base}/doctors`);
+  }
+
+  availability(doctorId: string): Observable<Availability> {
+    return this.http.get<Availability>(`${this.base}/doctors/${encodeURIComponent(doctorId)}/availability`);
+  }
+
+  consultations(): Observable<Consultation[]> {
+    return this.http.get<Consultation[]>(`${this.base}/consultations`);
+  }
+
+  doctorConsultations(doctorId: string): Observable<DoctorConsultation[]> {
+    return this.http.get<DoctorConsultation[]>(`${this.base}/doctors/${encodeURIComponent(doctorId)}/consultations`);
+  }
+
+  book(body: BookingRequest): Observable<Consultation> {
+    return this.http.post<Consultation>(`${this.base}/consultations`, body);
+  }
+}
+
+/** Turn an API error into one sentence a patient can act on. */
+export function errorMessage(err: unknown): string {
+  if (err instanceof HttpErrorResponse) {
+    if (err.status === 0) return 'We could not reach HealthLink. Check your connection and try again.';
+    const detail = err.error?.detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail) && detail[0]?.msg) {
+      return String(detail[0].msg).replace(/^Value error, /, '');
+    }
+  }
+  return 'Something went wrong. Please try again.';
+}

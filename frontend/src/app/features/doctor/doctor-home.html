@@ -1,0 +1,167 @@
+<section class="hero">
+  <div class="wrap hero-inner doc-hero">
+    <span class="hero-icon"><hl-icon name="calendar" [size]="24" /></span>
+    <div class="hero-text">
+      <p class="eyebrow">Doctor workspace</p>
+      <h1>{{ greeting() }}{{ shortName() ? ', ' + shortName() : '' }}</h1>
+      @if (rows().status === 'ready') {
+        <p class="lede">
+          @if (todayLeft().length) {
+            {{ todayLeft().length }} {{ todayLeft().length === 1 ? 'consultation' : 'consultations' }} left today
+            · next at {{ time(todayLeft()[0].scheduled_at) }} with {{ todayLeft()[0].patient.name }}
+          } @else if (upcoming().length) {
+            No more consultations today · next {{ when(upcoming()[0].scheduled_at) }}
+          } @else {
+            No upcoming consultations.
+          }
+        </p>
+      }
+    </div>
+    <label class="as">
+      <span>Signed in as <em>(demo)</em></span>
+      <select [value]="store.actingDoctorId()" (change)="switchDoctor($event)">
+        @for (d of doctorOptions(); track d.id) {
+          <option [value]="d.id" [selected]="d.id === store.actingDoctorId()">{{ d.name }}</option>
+        }
+      </select>
+    </label>
+  </div>
+</section>
+
+<div class="wrap doc-grid">
+  <!-- Queue -->
+  <div class="col">
+    <section class="card panel" aria-labelledby="queue-h">
+      <header class="panel-head">
+        <hl-icon name="calendar" [size]="20" class="head-icon" />
+        <div>
+          <h2 id="queue-h">Upcoming</h2>
+          <p>Patients booked with you, soonest first.</p>
+        </div>
+      </header>
+
+      @switch (rows().status) {
+        @case ('loading') {
+          <ul class="list" aria-busy="true">@for (i of [1, 2, 3]; track i) { <li class="skeleton"></li> }</ul>
+        }
+        @case ('error') {
+          <div class="state" role="alert"><p>{{ errorText() }}</p>
+            <button class="btn btn-ghost" type="button" (click)="retry()">Try again</button></div>
+        }
+        @case ('ready') {
+          @if (!upcoming().length) {
+            <div class="state"><p>No upcoming consultations.</p></div>
+          }
+          @for (g of upcomingByDay(); track g.label) {
+            <h3 class="day">{{ g.label }}</h3>
+            <ul class="list">
+              @for (c of g.items; track c.id; let first = $first) {
+                <li>
+                  <button type="button" class="q-item" [class.on]="selected()?.id === c.id"
+                          [attr.aria-pressed]="selected()?.id === c.id" (click)="select(c)">
+                    <span class="q-time">{{ time(c.scheduled_at) }}<small>{{ c.duration_minutes }} min</small></span>
+                    <span class="q-body">
+                      <span class="q-top">
+                        <strong>{{ c.patient.name }}</strong>
+                        @if (c.id === upcoming()[0].id) { <span class="badge badge-scheduled">Next</span> }
+                      </span>
+                      <span class="q-meta">
+                        <span class="nw"><hl-icon [name]="c.type === 'video' ? 'video' : 'chat'" [size]="14" />{{ typeLabel(c) }}</span>
+                        @if (relative(c); as r) { <span class="nw soon">· {{ r }}</span> }
+                      </span>
+                      <span class="q-reason">{{ c.reason }}</span>
+                    </span>
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        }
+      }
+    </section>
+
+    @if (recent().length) {
+      <section class="card panel" aria-labelledby="recent-h">
+        <header class="panel-head">
+          <hl-icon name="check" [size]="20" class="head-icon" />
+          <div><h2 id="recent-h">Recently completed</h2></div>
+        </header>
+        <ul class="list recent">
+          @for (c of recent(); track c.id) {
+            <li>
+              <button type="button" class="r-item" [class.on]="selected()?.id === c.id" (click)="select(c)">
+                <span><strong>{{ c.patient.name }}</strong><small>{{ typeLabel(c) }}</small></span>
+                <time [attr.datetime]="c.scheduled_at">{{ when(c.scheduled_at) }}</time>
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+
+  <!-- Detail -->
+  <section #detail class="card panel detail" aria-labelledby="detail-h" aria-live="polite">
+    @if (selected(); as c) {
+      <header class="d-head">
+        <hl-avatar [name]="c.patient.name" [size]="56" />
+        <div class="d-who">
+          <h2 id="detail-h">{{ c.patient.name }}</h2>
+          <p>
+            @if (c.patient.age) { {{ c.patient.age }} · {{ c.patient.sex }} · }
+            <span class="ref">{{ c.patient.id }}</span>
+          </p>
+        </div>
+        <span class="badge" [class]="'badge badge-' + c.status">{{ c.status === 'completed' ? 'Completed' : 'Scheduled' }}</span>
+      </header>
+
+      <dl class="facts">
+        <div>
+          <dt>When</dt>
+          <dd>{{ when(c.scheduled_at) }}
+            @if (relative(c); as r) { <span class="soon">{{ r }}</span> }</dd>
+        </div>
+        <div>
+          <dt>Type</dt>
+          <dd class="with-icon"><hl-icon [name]="c.type === 'video' ? 'video' : 'chat'" [size]="16" />{{ typeLabel(c) }}, {{ c.duration_minutes }} min</dd>
+        </div>
+      </dl>
+
+      <div class="reason">
+        <h3>Reason for visit</h3>
+        <p>{{ c.reason }}</p>
+      </div>
+
+      @if (c.status === 'scheduled') {
+        <div class="d-actions">
+          <button class="btn btn-primary" type="button" (click)="start(c)">
+            <hl-icon [name]="c.type === 'video' ? 'video' : 'chat'" [size]="16" />
+            {{ c.type === 'video' ? 'Start video call' : 'Open chat' }}
+          </button>
+          <p class="mock-note"><hl-icon name="info" [size]="13" />Mockup: the consultation room isn't built.</p>
+        </div>
+
+        <div class="notes">
+          <label for="notes">Consultation notes</label>
+          <textarea id="notes" rows="4" placeholder="Findings, advice, prescriptions…"></textarea>
+          <p class="mock-note"><hl-icon name="info" [size]="13" />Mockup: notes aren't saved.</p>
+        </div>
+      }
+
+      <div class="hist">
+        <h3>Previous consultations with you</h3>
+        @if (history().length) {
+          <ul>
+            @for (h of history(); track h.id) {
+              <li><time [attr.datetime]="h.scheduled_at">{{ when(h.scheduled_at) }}</time> · {{ typeLabel(h) }}<br><span>{{ h.reason }}</span></li>
+            }
+          </ul>
+        } @else {
+          <p class="none">First consultation with this patient.</p>
+        }
+      </div>
+    } @else if (rows().status === 'ready') {
+      <div class="state"><p id="detail-h">Select a consultation to see the patient's details.</p></div>
+    }
+  </section>
+</div>

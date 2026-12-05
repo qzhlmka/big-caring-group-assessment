@@ -1,0 +1,45 @@
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap bar">
+    <a class="brand" [routerLink]="isDoctorView() ? '/doctor' : '/'" aria-label="HealthLink home">
+      <hl-icon name="logo" [size]="26" [stroke]="2" />
+      <span>HealthLink</span>
+      @if (isDoctorView()) { <span class="brand-tag">for Doctors</span> }
+    </a>
+
+    <nav aria-label="Primary">
+      @if (isDoctorView()) {
+        <a class="nav-link" routerLink="/doctor" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <hl-icon name="calendar" [size]="16" />Consultations</a>
+      } @else {
+        <a class="nav-link" routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"
+           ariaCurrentWhenActive="page"><hl-icon name="home" [size]="16" />Home</a>
+      }
+    </nav>
+
+    <!-- Demo-only switch: the real product would be two apps with separate sign-in. -->
+    <div class="view-switch" role="group" aria-label="Demo view">
+      <span class="view-label">Demo view</span>
+      <a routerLink="/" [class.on]="!isDoctorView()" [attr.aria-current]="!isDoctorView() ? 'true' : null">Patient</a>
+      <a routerLink="/doctor" [class.on]="isDoctorView()" [attr.aria-current]="isDoctorView() ? 'true' : null">Doctor</a>
+    </div>
+
+    @if (user(); as u) {
+      <div class="user">
+        <span class="user-avatar" [class.doc]="isDoctorView()" aria-hidden="true">{{ u.initials }}</span>
+        <span class="user-text"><strong>{{ u.name }}</strong><small>{{ u.role }}</small></span>
+      </div>
+    }
+  </div>
+</header>
+
+<main id="main">
+  <router-outlet />
+</main>
+
+<div class="toast-region" aria-live="polite" role="status">
+  @if (toast.message(); as m) {
+    <div class="toast"><hl-icon name="check" [size]="16" [stroke]="2.5" />{{ m }}</div>
+  }
+</div>
