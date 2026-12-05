@@ -25,7 +25,7 @@ function dur(s) {
   if (s == null) return '–';
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
-const RUN_BADGE = { ok: ['b-ok', 'OK'], failed: ['b-bad', 'Failed'], crashed: ['b-bad', 'Crashed'], running: ['b-warn', 'Running'] };
+const RUN_BADGE = { ok: ['b-ok', 'OK'], failed: ['b-bad', 'Failed'], crashed: ['b-bad', 'Crashed'], running: ['b-info', 'Running'] };
 const runBadge = (st) => { const [c, t] = RUN_BADGE[st] || ['b-mute', st]; return `<span class="badge ${c}">${t}</span>`; };
 const docBadge = (st) => (st === 'ok' ? '<span class="badge b-ok">Stored</span>' : '<span class="badge b-bad">Failed</span>');
 const levelBadge = (lv) => `<span class="lv ${esc(lv)}">${esc(lv)}</span>`;
@@ -55,7 +55,7 @@ function setQuery(base, obj) {
 function bars(rows, labelKey, label = (v) => v) {
   if (!rows.length) return '<p class="empty">No data.</p>';
   const max = Math.max(...rows.map((r) => r.n));
-  return rows.map((r) => `<div class="bar"><span>${esc(label(r[labelKey]))}</span><i style="width:${(r.n / max * 100).toFixed(1)}%"></i><span>${num(r.n)}</span></div>`).join('');
+  return rows.map((r) => `<div class="hbar"><span>${esc(label(r[labelKey]))}</span><i style="width:${(r.n / max * 100).toFixed(1)}%"></i><span>${num(r.n)}</span></div>`).join('');
 }
 
 function logRows(logs, { showRun = false } = {}) {
@@ -68,6 +68,25 @@ function logRows(logs, { showRun = false } = {}) {
         ${l.traceback ? `<details class="tb"><summary>Traceback</summary><pre>${esc(l.traceback)}</pre></details>` : ''}
       </span>
     </div>`).join('')}</div>`;
+}
+
+// Line icons (Lucide shapes), same style as HealthLink's icon set.
+const ICON_PATHS = {
+  activity: ['M22 12h-4l-3 9L9 3l-3 9H2'],
+  clock: ['M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0', 'M12 6v6l4 2'],
+  file: ['M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z', 'M14 2v4a2 2 0 0 0 2 2h4', 'M9 13h6', 'M9 17h6'],
+  table: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3 6h.01', 'M3 12h.01', 'M3 18h.01'],
+  terminal: ['m4 17 6-6-6-6', 'M12 19h8'],
+};
+const icon = (name, size = 24) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name].map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+
+/** Page header: the same hero band as HealthLink. eyebrow/lede may contain markup. */
+function head({ icon: ic, eyebrow, title, lede = '', actions = '' }) {
+  return `<section class="hero"><div class="wrap hero-inner">
+    <span class="hero-icon">${icon(ic, 26)}</span>
+    <div class="hero-text"><p class="eyebrow">${eyebrow}</p><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ''}</div>
+    ${actions ? `<div class="hero-actions">${actions}</div>` : ''}
+  </div></section>`;
 }
 
 // ---------- views ----------
@@ -84,8 +103,10 @@ const views = {
     const [title, msg] = HEALTH[s.health];
     const runs = (await api('api/runs')).slice(0, 8);
     return `
-      <div class="ph"><div><h1>Overview</h1><p>Monitoring <a href="${esc(s.source_url)}" target="_blank" rel="noopener">NPRA new products approved</a> from DCA404.</p></div>
-        <button class="btn" type="button" data-action="refresh">Refresh</button></div>
+      ${head({ icon: 'activity', eyebrow: 'NPRA new products approved', title: 'Overview',
+        lede: `Watching <a href="${esc(s.source_url)}" target="_blank" rel="noopener">NPRA's monthly approval lists</a> from DCA404 and storing every row.`,
+        actions: '<button class="btn" type="button" data-action="refresh">Refresh</button>' })}
+      <div class="wrap page">
       <div class="banner ${s.health}" role="status"><span class="dot" aria-hidden="true"></span>
         <div><strong>${title}</strong><p>${esc(msg)}${last && (last.status === 'failed' || last.status === 'crashed') ? ` <a href="#/runs/${last.id}">View run #${last.id}</a>` : ''}</p></div></div>
       <ul class="facts">
@@ -100,21 +121,20 @@ const views = {
           ${runsTable(runs)}</section>
         <section class="section"><header><div><h2>Recent warnings and errors</h2></div><a href="#/logs?level=problems">All logs</a></header>
           <div class="card">${s.recent_problems.length ? logRows(s.recent_problems, { showRun: true }) : '<p class="empty">None recorded.</p>'}</div></section>
-      </div>`;
+      </div></div>`;
   },
 
   async runs() {
     const runs = await api('api/runs');
-    return `<div class="ph"><div><h1>Runs</h1><p>Every time the monitor checked NPRA. Click a run for its documents and full log.</p></div></div>
-      ${runsTable(runs)}`;
+    return `${head({ icon: 'clock', eyebrow: 'Extraction history', title: 'Runs', lede: 'Every time the monitor checked NPRA. Open a run for its documents and full log.' })}
+      <div class="wrap page">${runsTable(runs)}</div>`;
   },
 
   async run(id) {
     const r = await api(`api/runs/${id}`);
     return `
-      <div class="ph"><div><p class="crumb"><a href="#/runs">Runs</a> /</p><h1>Run #${r.id} ${runBadge(r.status)}</h1>
-        <p>${when(r.started_at)} · ${ago(r.started_at)}</p></div></div>
-      <div class="card"><dl class="kv">
+      ${head({ icon: 'clock', eyebrow: '<a href="#/runs">Runs</a> /', title: `Run #${r.id} ${runBadge(r.status)}`, lede: `${when(r.started_at)} · ${ago(r.started_at)}` })}
+      <div class="wrap page"><div class="card"><dl class="kv">
         <dt>Started</dt><dd>${when(r.started_at)}</dd>
         <dt>Finished</dt><dd>${r.finished_at ? when(r.finished_at) : 'Not finished'} ${r.duration_s != null ? `(${dur(r.duration_s)})` : ''}</dd>
         <dt>Documents listed</dt><dd>${num(r.links_found)}</dd>
@@ -129,23 +149,23 @@ const views = {
         ${r.logs.length ? `<div class="seg" role="group" aria-label="Log level">
           <button type="button" data-loglevel="all" aria-pressed="true">All</button>
           <button type="button" data-loglevel="problems" aria-pressed="false">Warnings and errors</button></div>` : ''}</header>
-        <div class="card" id="runlog">${r.logs.length ? logRows(r.logs) : '<p class="note">No log stored. Runs before log capture was added only kept counts; their output is in the scheduler log on the Logs page.</p>'}</div></section>`;
+        <div class="card" id="runlog">${r.logs.length ? logRows(r.logs) : '<p class="note">No log stored. Runs before log capture was added only kept counts; their output is in the scheduler log on the Logs page.</p>'}</div></section></div>`;
   },
 
   async documents() {
     const docs = await api('api/documents');
-    return `<div class="ph"><div><h1>Documents</h1><p>One PDF per PBKD meeting, newest first. Click one to see what was extracted from it.</p></div></div>
-      ${docsTable(docs, Math.max(...docs.map((d) => d.row_count || 0)))}`;
+    return `${head({ icon: 'file', eyebrow: 'Source PDFs', title: 'Documents', lede: 'One PDF per PBKD meeting, newest first. Open one to see what was extracted from it.' })}
+      <div class="wrap page">${docsTable(docs, Math.max(...docs.map((d) => d.row_count || 0)))}</div>`;
   },
 
   async document(dca) {
     const d = await api(`api/documents/${dca}`);
     return `
-      <div class="ph"><div><p class="crumb"><a href="#/documents">Documents</a> /</p>
-        <h1>DCA${d.dca_no} ${docBadge(d.status)}</h1><p>PBKD meeting ${day(d.meeting_date)} · ${num(d.row_count)} rows over ${num(d.pages)} pages</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          ${d.pdf_available ? `<a class="btn" href="files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open stored PDF</a>` : ''}
-          <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">Source on NPRA</a></div></div>
+      ${head({ icon: 'file', eyebrow: '<a href="#/documents">Documents</a> /', title: `DCA${d.dca_no} ${docBadge(d.status)}`,
+        lede: `PBKD meeting ${day(d.meeting_date)} · ${num(d.row_count)} rows over ${num(d.pages)} pages`,
+        actions: `${d.pdf_available ? `<a class="btn btn-primary" href="files/${d.dca_no}.pdf" target="_blank" rel="noopener">Open stored PDF</a>` : ''}
+          <a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">Source on NPRA</a>` })}
+      <div class="wrap page">
       ${d.error ? `<div class="errbox"><strong>Last attempt failed:</strong> ${esc(d.error)}</div>` : ''}
       <div class="grid2">
         <div class="card"><dl class="kv">
@@ -154,22 +174,22 @@ const views = {
           <dt>Stored file</dt><dd class="mono">${esc(d.pdf_path || '–')}</dd>
           <dt>SHA-256</dt><dd class="mono">${esc(d.sha256 || '–')}</dd>
         </dl></div>
-        <div class="card"><div class="bars"><h2 style="margin-bottom:6px">By status</h2>${bars(d.by_status, 'status', (v) => v.replace(/_/g, ' '))}</div></div>
+        <div class="card"><div class="bars"><h2>By status</h2>${bars(d.by_status, 'status', (v) => v.replace(/_/g, ' '))}</div></div>
       </div>
       <section class="section"><header><div><h2>By category</h2></div></header>
         <div class="card"><div class="bars">${bars(d.by_category, 'category')}</div></div></section>
       <section class="section"><header><div><h2>Extracted rows</h2><p>Click a row to see the text exactly as it appeared in the PDF.</p></div></header>
-        <div id="explorer" data-dca="${d.dca_no}"></div></section>`;
+        <div id="explorer" data-dca="${d.dca_no}"></div></section></div>`;
   },
 
   async approvals() {
-    return `<div class="ph"><div><h1>Approvals</h1><p>Every row extracted from every document. Search by registration number, product, holder or manufacturer.</p></div></div>
-      <div id="explorer"></div>`;
+    return `${head({ icon: 'table', eyebrow: 'Extracted data', title: 'Approvals', lede: 'Every row extracted from every document. Search by registration number, product, holder or manufacturer.' })}
+      <div class="wrap page"><div id="explorer"></div></div>`;
   },
 
   async logs() {
-    return `<div class="ph"><div><h1>Logs</h1><p>Everything the monitor logged, newest first, including parser warnings and full tracebacks.</p></div></div>
-      <div class="filters">
+    return `${head({ icon: 'terminal', eyebrow: 'Diagnostics', title: 'Logs', lede: 'Everything the monitor logged, newest first, including parser warnings and full tracebacks.' })}
+      <div class="wrap page"><div class="filters">
         <div class="seg" role="group" aria-label="Log level">
           <button type="button" data-lv="" aria-pressed="false">All</button>
           <button type="button" data-lv="problems" aria-pressed="false">Warnings and errors</button>
@@ -178,7 +198,7 @@ const views = {
       <div class="card" id="logs"><p class="empty">Loading…</p></div>
       <section class="section"><header><div><h2>Scheduler log</h2><p>Last 200 lines of <code>data/monitor.log</code>, written by the launchd job. Shows problems that happen before Python starts.</p></div>
         <button class="btn" type="button" data-action="reload-sched">Reload</button></header>
-        <pre class="plain" id="sched">Loading…</pre></section>`;
+        <pre class="plain" id="sched">Loading…</pre></section></div>`;
   },
 };
 
@@ -201,7 +221,7 @@ function docsTable(docs, max) {
       <td class="nw"><a href="#/documents/${d.dca_no}">DCA${d.dca_no}</a></td>
       <td class="nw">${day(d.meeting_date)}</td>
       <td class="n">${num(d.row_count)}${max ? `<span class="inbar" style="width:${Math.round((d.row_count || 0) / max * 80)}px"></span>` : ''}</td>
-      <td>${docBadge(d.status)}${d.error ? `<div style="color:var(--bad);font-size:12px">${esc(d.error)}</div>` : ''}</td>
+      <td>${docBadge(d.status)}${d.error ? `<div style="color:var(--danger);font-size:12px">${esc(d.error)}</div>` : ''}</td>
       <td class="nw">${when(d.processed_at)}</td>
       ${max ? `<td><span class="tag">${esc(d.sha_short || '')}</span></td>` : ''}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -302,11 +322,11 @@ async function render() {
     else a.removeAttribute('aria-current');
   });
   const view = id && section === 'runs' ? () => views.run(id) : id && section === 'documents' ? () => views.document(id) : views[section];
-  if (!view) { main.innerHTML = '<h1>Not found</h1>'; return; }
+  if (!view) { main.innerHTML = '<div class="wrap page"><h1>Not found</h1></div>'; return; }
   try {
     main.innerHTML = await view();
   } catch (e) {
-    main.innerHTML = `<div class="errbox"><strong>Could not load this page.</strong> ${esc(e.message)}</div>`;
+    main.innerHTML = `<div class="wrap page"><div class="errbox"><strong>Could not load this page.</strong> ${esc(e.message)}</div></div>`;
     return;
   }
   document.title = `${main.querySelector('h1')?.textContent.trim() || 'NPRA Monitor'} · NPRA Monitor`;
@@ -335,8 +355,8 @@ async function scheduleNote() {
     const s = await api('api/summary');
     const sc = s.schedule;
     document.getElementById('schedule-note').innerHTML = sc.installed && sc.readable
-      ? `Scheduled daily at <b>${sc.time}</b><br>Next run ${ago(sc.next_run)}`
-      : 'Not scheduled. Run<br><code>scripts/schedule.sh install</code>';
+      ? `Daily at <b>${sc.time}</b> · next ${ago(sc.next_run)}`
+      : 'Not scheduled on this machine';
   } catch { /* summary failure is shown on the page itself */ }
 }
 

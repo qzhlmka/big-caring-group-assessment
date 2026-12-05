@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NPRA Monitor</title>
+  <meta name="theme-color" content="#0a5cad">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
   <link rel="stylesheet" href="app.css">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f6e5c'/%3E%3Cpath d='M9 22V10l14 12V10' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a5cad'/%3E%3Cpath d='M27 16h-5l-3.5 9-7-18L8 16H5' stroke='%23fff' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <div class="shell">
-    <header class="side">
-      <a class="brand" href="#/">
-        <span class="mark" aria-hidden="true">N</span>
-        <span><strong>NPRA Monitor</strong><small>New product approvals</small></span>
+  <header class="topbar">
+    <div class="wrap bar">
+      <a class="brand" href="#/" aria-label="NPRA Monitor overview">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        <span>NPRA Monitor</span>
       </a>
       <nav aria-label="Sections">
         <a href="#/" data-route="overview">Overview</a>
@@ -25,12 +26,12 @@
         <a href="#/approvals" data-route="approvals">Approvals</a>
         <a href="#/logs" data-route="logs">Logs</a>
       </nav>
-      <p class="side-foot" id="schedule-note"></p>
-    </header>
-    <main id="main" tabindex="-1">
-      <p class="loading">Loading…</p>
-    </main>
-  </div>
+      <p class="sched" id="schedule-note"></p>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <p class="wrap loading">Loading…</p>
+  </main>
   <script src="app.js"></script>
 </body>
 </html>
