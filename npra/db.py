@@ -60,6 +60,19 @@ CREATE TABLE IF NOT EXISTS runs (
     note          TEXT
 );
 
+-- Everything the monitor logged during a run, including warnings from the
+-- parser and full tracebacks, so problems can be inspected after the fact.
+CREATE TABLE IF NOT EXISTS run_logs (
+    id         INTEGER PRIMARY KEY,
+    run_id     INTEGER NOT NULL REFERENCES runs(id),
+    ts         TEXT NOT NULL,
+    level      TEXT NOT NULL,
+    logger     TEXT NOT NULL,
+    message    TEXT NOT NULL,
+    traceback  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_run_logs_run ON run_logs(run_id);
+
 -- Latest known state per registration number, for convenience.
 CREATE VIEW IF NOT EXISTS products_latest AS
 SELECT a.* FROM approvals a
@@ -78,6 +91,7 @@ def connect(path: Path) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.executescript(SCHEMA)
+    _add_missing_columns(conn)
     # Older rows stored absolute paths, which break when the folder moves and
     # leak the local directory into a committed database. Keep "pdfs/<file>".
     with conn:
@@ -87,25 +101,44 @@ def connect(path: Path) -> sqlite3.Connection:
     return conn
 
 
+# Columns added after the first release; SQLite has no ADD COLUMN IF NOT EXISTS.
+_LATER_COLUMNS = {
+    "runs": [("error", "TEXT")],
+    "documents": [("run_id", "INTEGER")],  # run that last stored or failed it
+}
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    for table, cols in _LATER_COLUMNS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for name, decl in cols:
+            if name not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+    conn.commit()
+
+
 def done_dca_numbers(conn: sqlite3.Connection) -> Set[int]:
     return {r[0] for r in conn.execute("SELECT dca_no FROM documents WHERE status = 'ok'")}
 
 
 def save_document(conn: sqlite3.Connection, *, dca_no: int, label: str, url: str,
-                  sha256: str, pdf_path: str, result: ParseResult) -> int:
+                  sha256: str, pdf_path: str, result: ParseResult,
+                  run_id: Optional[int] = None) -> int:
     """Replace this document's rows atomically. Re-running is a no-op in effect."""
     with conn:
         conn.execute("DELETE FROM approvals WHERE dca_no = ?", (dca_no,))
         conn.execute(
             """INSERT INTO documents (dca_no, label, url, meeting_date, sha256, pdf_path,
-                                      row_count, status, error, processed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'ok', NULL, ?)
+                                      row_count, status, error, processed_at, run_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'ok', NULL, ?, ?)
                ON CONFLICT(dca_no) DO UPDATE SET
                  label=excluded.label, url=excluded.url, meeting_date=excluded.meeting_date,
                  sha256=excluded.sha256, pdf_path=excluded.pdf_path,
                  row_count=excluded.row_count, status='ok', error=NULL,
-                 processed_at=excluded.processed_at""",
-            (dca_no, label, url, result.meeting_date, sha256, pdf_path, len(result.rows), now()),
+                 processed_at=excluded.processed_at,
+                 run_id=COALESCE(excluded.run_id, documents.run_id)""",
+            (dca_no, label, url, result.meeting_date, sha256, pdf_path, len(result.rows), now(),
+             run_id),
         )
         conn.executemany(
             """INSERT INTO approvals (dca_no, row_no, reg_no, product_name, holder, manufacturer,
@@ -122,15 +155,15 @@ def save_document(conn: sqlite3.Connection, *, dca_no: int, label: str, url: str
 
 
 def mark_failed(conn: sqlite3.Connection, *, dca_no: int, label: str, url: str,
-                error: str, sha256: Optional[str] = None) -> None:
+                error: str, sha256: Optional[str] = None, run_id: Optional[int] = None) -> None:
     """Record a failure without touching rows; a later run retries it."""
     with conn:
         conn.execute(
-            """INSERT INTO documents (dca_no, label, url, sha256, status, error, processed_at)
-               VALUES (?, ?, ?, ?, 'failed', ?, ?)
+            """INSERT INTO documents (dca_no, label, url, sha256, status, error, processed_at, run_id)
+               VALUES (?, ?, ?, ?, 'failed', ?, ?, ?)
                ON CONFLICT(dca_no) DO UPDATE SET status='failed', error=excluded.error,
                  sha256=COALESCE(excluded.sha256, documents.sha256),
-                 processed_at=excluded.processed_at
+                 processed_at=excluded.processed_at, run_id=excluded.run_id
                WHERE documents.status != 'ok'""",
-            (dca_no, label, url, sha256, error, now()),
+            (dca_no, label, url, sha256, error, now(), run_id),
         )

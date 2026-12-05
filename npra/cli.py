@@ -16,15 +16,37 @@ log = logging.getLogger("npra")
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    from playwright.sync_api import sync_playwright
-    from .scraper import discover, download
+    from .runlog import RunLogHandler
 
     conn = db.connect(args.db)
     run_id = conn.execute("INSERT INTO runs (started_at) VALUES (?)", (db.now(),)).lastrowid
     conn.commit()
 
+    # Everything logged under "npra" during this run is also stored in run_logs.
+    handler = RunLogHandler(args.db, run_id)
+    logging.getLogger("npra").addHandler(handler)
+    try:
+        return _run(args, conn, run_id)
+    except Exception as e:
+        # Crashed before finishing (site unreachable, page redesigned, bug...):
+        # keep the traceback and close the run record so it is visible later.
+        log.exception("Run crashed: %s", e)
+        with conn:
+            conn.execute("UPDATE runs SET finished_at=?, error=? WHERE id=?",
+                         (db.now(), f"{type(e).__name__}: {e}"[:500], run_id))
+        return 2
+    finally:
+        logging.getLogger("npra").removeHandler(handler)
+        handler.close()
+
+
+def _run(args: argparse.Namespace, conn, run_id: int) -> int:
+    from playwright.sync_api import sync_playwright
+    from .scraper import discover, download
+
     force = set(args.force or [])
     new_docs = rows_inserted = failures = 0
+    log.info("Run #%d started (documents from DCA%d)", run_id, args.min_dca)
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context()
@@ -55,15 +77,16 @@ def cmd_run(args: argparse.Namespace) -> int:
                 n = db.save_document(conn, dca_no=link.dca_no, label=link.label,
                                      url=link.url, sha256=sha,
                                      pdf_path=str(pdf_path.relative_to(DATA_DIR)),
-                                     result=result)
+                                     result=result, run_id=run_id)
                 new_docs += 1
                 rows_inserted += n
                 log.info("DCA%s (%s): %d rows stored", link.dca_no, result.meeting_date, n)
             except Exception as e:
                 failures += 1
-                log.error("DCA%s failed: %s", link.dca_no, e)
+                # exc_info keeps the traceback in run_logs for the dashboard.
+                log.error("DCA%s failed: %s", link.dca_no, e, exc_info=True)
                 db.mark_failed(conn, dca_no=link.dca_no, label=link.label, url=link.url,
-                               error=str(e)[:500], sha256=sha)
+                               error=str(e)[:500], sha256=sha, run_id=run_id)
         browser.close()
 
     with conn:
@@ -119,8 +142,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     lines = [f"**Run #{run['id']}** ({run['started_at']}): {run['links_found'] or 0} documents listed, "
              f"{run['new_docs'] or 0} new, {run['rows_inserted'] or 0:,} rows added, "
              f"{run['failures'] or 0} failed."]
-    if run["finished_at"] is None:
-        lines.append("\nThe run did not finish (crashed before completing). See data/monitor.log.")
+    if run["error"]:
+        lines.append(f"\nThe run crashed: {run['error']}. Full traceback: `npra web` → Runs.")
+    elif run["finished_at"] is None:
+        lines.append("\nThe run did not finish. See data/monitor.log.")
     if new:
         lines.append("\n| Document | Meeting date | Rows |\n|---|---|---|")
         lines += [f"| DCA{d['dca_no']} | {d['meeting_date']} | {d['row_count']:,} |" for d in new]
@@ -134,8 +159,21 @@ def cmd_report(args: argparse.Namespace) -> int:
             fh.write(f"new_docs={len(new)}\n")
             fh.write(f"rows={sum(d['row_count'] for d in new)}\n")
             fh.write(f"failures={len(failed)}\n")
-            fh.write(f"finished={'false' if run['finished_at'] is None else 'true'}\n")
+            fh.write(f"finished={'false' if run['finished_at'] is None or run['error'] else 'true'}\n")
             fh.write(f"dca_list={', '.join('DCA' + str(d['dca_no']) for d in new)}\n")
+    return 0
+
+
+def cmd_web(args: argparse.Namespace) -> int:
+    import uvicorn
+    from .web.app import create_app
+    url = f"http://{args.host}:{args.port}"
+    log.info("Dashboard on %s (Ctrl+C to stop)", url)
+    if not args.no_browser:
+        import threading
+        import webbrowser
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    uvicorn.run(create_app(args.db), host=args.host, port=args.port, log_level="warning")
     return 0
 
 
@@ -218,6 +256,12 @@ def main(argv=None) -> int:
     rep = sub.add_parser("report", help="summarise the latest run")
     rep.add_argument("--kv", type=Path, help="also write key=value results to this file")
     rep.set_defaults(func=cmd_report)
+
+    w = sub.add_parser("web", help="open the local dashboard (read-only)")
+    w.add_argument("--host", default="127.0.0.1")
+    w.add_argument("--port", type=int, default=8050)
+    w.add_argument("--no-browser", action="store_true")
+    w.set_defaults(func=cmd_web)
 
     sn = sub.add_parser("snapshot", help="render a screenshot-ready overview (HTML + PNG)")
     sn.add_argument("--out", type=Path, default=Path("data/db-overview.html"))

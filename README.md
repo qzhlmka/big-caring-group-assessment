@@ -27,6 +27,31 @@ python3 -m venv .venv
 
 `run --force 426` reprocesses a specific document. `--min-dca` changes the cut-off.
 
+### Dashboard
+
+```bash
+.venv/bin/python -m npra web        # http://127.0.0.1:8050, opens in your browser
+```
+
+A local, read-only website over the database (FastAPI + one static page). It can stay
+open while the scheduled job runs.
+
+- **Overview:** health (healthy / needs attention / no recent run), totals, the next
+  scheduled run, recent runs and recent warnings or errors.
+- **Runs:** the extraction history. Each run shows its duration, what it found, the
+  documents it stored or failed, and its full log, including tracebacks.
+- **Documents:** every PDF with meeting date, row count, hash, a link to the stored
+  PDF and to NPRA, a breakdown by status and category, and its extracted rows.
+- **Approvals:** search and filter all rows (registration no., product, holder,
+  manufacturer, document, status, category). Click a row for the text as it appeared
+  in the PDF and the page it came from.
+- **Logs:** everything the monitor logged across runs, filterable by level, plus the
+  tail of `data/monitor.log` for failures that happen before Python starts.
+
+Each run's log lines are saved in the `run_logs` table. A crash closes the run with
+its error and full traceback, so it shows on the dashboard instead of only in a
+terminal. Runs from before this was added kept counts only.
+
 ### Scheduling
 
 NPRA has no feed or webhook and publishes roughly monthly with no fixed date, so
@@ -94,7 +119,8 @@ DCA links are found at all, the run fails loudly instead of reporting "nothing n
 |---|---|---|
 | `documents` | `dca_no` | one row per PDF: URL, meeting date, SHA-256, status (`ok`/`failed`) |
 | `approvals` | `UNIQUE(dca_no, row_no)` | one row per line in a PDF table |
-| `runs` | `id` | history of each monitor run |
+| `runs` | `id` | history of each monitor run, with the error if it crashed |
+| `run_logs` | `id` | every log line from a run, with tracebacks |
 | `products_latest` (view) | `reg_no` | most recent approval per registration number |
 
 **Why registration number is not the key.** Each table row is an approval
