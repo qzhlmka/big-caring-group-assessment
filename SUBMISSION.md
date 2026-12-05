@@ -4,8 +4,8 @@
 
 | Asked for | Where |
 |---|---|
-| Part 1 and Part 2 code | https://github.com/qzhlmka/big-caring-group-assessment (both parts in one repo) |
-| Setup instructions | Run `./run.sh`, then open http://127.0.0.1:8080: one site with a tab for Part 1 (HealthLink), Part 2 (NPRA Monitor) and these notes. Details in the [README](https://github.com/qzhlmka/big-caring-group-assessment#run-it). |
+| Part 1 and Part 2 code | https://github.com/qzhlmka/big-caring-group-assessment, both parts in one repo. Part 1: Angular frontend in `healthlink/frontend`, FastAPI backend in `healthlink/backend`. Part 2: Playwright automation and PDF parsing in `npra-monitor`. |
+| Setup instructions | With Python 3.9+ and Node.js installed, run `./run.sh`, then open http://127.0.0.1:8080: one site with a tab for Part 1 (HealthLink), Part 2 (NPRA Monitor) and these notes. Details in the [README](https://github.com/qzhlmka/big-caring-group-assessment#run-it). |
 | Sample export of the database | [`npra-monitor/data/approvals.csv`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/approvals.csv): all 12,214 extracted rows, DCA404 (Jan 2025) to DCA426 (Nov 2026) |
 | Screenshot of the database | [`npra-monitor/data/db-overview.png`](https://github.com/qzhlmka/big-caring-group-assessment/blob/main/npra-monitor/data/db-overview.png): tables, sample rows, documents and check history |
 | Reflection | Below |
@@ -31,13 +31,26 @@ On the platform rather than just the site; based on myhealthadvisor.com.my and M
 
 1. **Works: one connected journey.** Consultation, e-prescription, referral and partner-pharmacy delivery (BIG, CARiNG and others) share one patient record; many telehealth apps stop at the video call.
 2. **Improve: sign-up reliability.** The App Store review says sign-up got "stucked at the verification code". Track code delivery by network and offer a fallback (WhatsApp, email or a call).
-3. **Improve: reach.** The iOS app is English-only, needs iOS 18.6+, declares no accessibility support, and Android has about 100+ installs. Bahasa Malaysia, Chinese and Tamil, older phones, large text, and caregiver accounts would reach elderly and chronic-care patients.
+3. **Improve: reach.** The iOS app is English-only, needs iOS 18.6+ and declares no accessibility support, and the Android listing shows 100+ downloads. Bahasa Malaysia, Chinese and Tamil, older phones, large text, and caregiver accounts would reach elderly and chronic-care patients.
 4. **Improve: medication safety.** MyHA already holds allergies, medicines and prescriptions, so it can flag conflicts when prescribing and dispensing, and alert patients to NPRA recalls of products they bought, using data like the Part 2 monitor's.
 5. **Improve: chronic-care continuity.** Refill reminders and follow-up prompts before a prescription runs out, stock checks across partner outlets before choosing courier or self-collect, and a one-tap record export for hospital visits.
 
 ---
 
 ## More on the build (optional reading)
+
+### Requirements covered
+
+| Deck section | Requirement | Where it is |
+|---|---|---|
+| 04 | Doctor list with name, specialty, availability and a "Book Consultation" button | Part 1 tab, left panel |
+| 04 | Booking form: Chat/Video, preferred time, reason; submits to a real API | Part 1 tab, panel that opens from "Book Consultation" |
+| 04 | My Consultations from the API, with Scheduled / Completed status | Part 1 tab, right panel |
+| 05 | Layout matching the mockup | Part 1 tab. Deviations: initials instead of photos, and a blue rather than lavender "Scheduled" badge. |
+| 06 | `GET /doctors`, `POST /consultations`, `GET /consultations` | `healthlink/backend`, served under `/api` (in the combined site, `/healthlink/api`) |
+| 09 · 1 | Playwright backfill of every PDF from DCA404 (Jan 2025) to the latest | `npra-monitor`: 23 lists, DCA404 to DCA426 |
+| 09 · 2 | Parse each table into a database: registration no., product name, holder, manufacturer, status, category, register date, expiry date | SQLite `approvals` table, 12,214 rows (see the export and screenshot above) |
+| 09 · 3 | Recurring monitor: only new documents, no duplicates | Daily check at noon plus a "Check for new lists now" button. Re-runs are safe; the key is (list, row). |
 
 ### Where a person stays in the loop
 
