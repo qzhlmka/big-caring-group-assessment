@@ -1,5 +1,8 @@
 # Submission notes
 
+**Code:** https://github.com/qzhlmka/big-caring-group-assessment
+Both parts in one repo. Run `./run.sh`, then open http://127.0.0.1:8080: one site with a tab for Part 1 (HealthLink), Part 2 (NPRA Monitor) and these notes.
+
 ## Reflection
 
 I relied on Claude Code for scaffolding, the scraper, the parser, the API and most tests; my own time went into checking the data and behaviour, where AI output fails silently.
