@@ -56,9 +56,9 @@ footer { margin-top:28px; padding-top:12px; border-top:1px solid var(--line); co
   <div>
     <p class="kicker">Part 2 · NPRA new product approvals</p>
     <h1>12,214 approvals from 23 PBKD meetings</h1>
-    <p class="sub">DCA404 (2025-01-16) to DCA426 (2026-11-05) · 11,863 distinct registration numbers · 3 monitor runs</p>
+    <p class="sub">DCA404 (2025-01-16) to DCA426 (2026-11-05) · 11,863 distinct registration numbers · 6 monitor runs</p>
   </div>
-  <div class="meta"><b class="mono">data/npra.sqlite3</b><br>3.8 MB · SQLite<br>Generated 05 Dec 2026, 12:40</div>
+  <div class="meta"><b class="mono">data/npra.sqlite3</b><br>3.8 MB · SQLite<br>Generated 05 Dec 2026, 05:06</div>
 </header>
 
 <div class="schema">
@@ -66,7 +66,7 @@ footer { margin-top:28px; padding-top:12px; border-top:1px solid var(--line); co
     <div class="cols"><code class="key">dca_no</code><code class="">label</code><code class="">url</code><code class="">meeting_date</code><code class="">sha256</code><code class="">pdf_path</code><code class="">row_count</code><code class="">status</code><code class="">error</code><code class="">processed_at</code></div></div>
   <div class="tbl"><h3>approvals <span>12,214</span></h3><p>One row per line in a PDF table. UNIQUE (dca_no, row_no).</p>
     <div class="cols"><code class="">id</code><code class="key">dca_no</code><code class="key">row_no</code><code class="">reg_no</code><code class="">product_name</code><code class="">holder</code><code class="">manufacturer</code><code class="">status</code><code class="">status_raw</code><code class="">category</code><code class="">category_raw</code><code class="">register_date</code><code class="">expiry_date</code><code class="">register_date_raw</code><code class="">expiry_date_raw</code><code class="">ref_no</code><code class="">page</code></div></div>
-  <div class="tbl"><h3>runs <span>3</span></h3><p>History of every monitor run.</p>
+  <div class="tbl"><h3>runs <span>6</span></h3><p>History of every monitor run.</p>
     <div class="cols"><code class="key">id</code><code class="">started_at</code><code class="">finished_at</code><code class="">links_found</code><code class="">new_docs</code><code class="">rows_inserted</code><code class="">failures</code><code class="">note</code></div></div>
   <div class="tbl"><h3>products_latest <span>view</span></h3><p>Latest approval per reg. no.</p>
     <div class="cols"><code>approvals.*</code></div></div>
@@ -88,7 +88,7 @@ footer { margin-top:28px; padding-top:12px; border-top:1px solid var(--line); co
     <section>
       <h2>runs</h2>
       <p class="note">Re-running is safe: run 2 found nothing new; run 3 picked up only the removed document.</p>
-      <table><thead><tr><th>#</th><th>started (UTC)</th><th>links</th><th>new docs</th><th>rows inserted</th><th>failures</th><th></th></tr></thead><tbody><tr><td class="num">1</td><td class="mono nw">2026-12-05 03:58:44</td><td class="num">23</td><td class="num">23</td><td class="num">12,214</td><td class="num">0</td><td class="nw">full backfill</td></tr><tr><td class="num">2</td><td class="mono nw">2026-12-05 04:10:59</td><td class="num">23</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="nw">re-run: nothing new</td></tr><tr><td class="num">3</td><td class="mono nw">2026-12-05 04:11:03</td><td class="num">23</td><td class="num">1</td><td class="num">532</td><td class="num">0</td><td class="nw">DCA426 removed, re-run</td></tr></tbody></table>
+      <table><thead><tr><th>#</th><th>started (UTC)</th><th>links</th><th>new docs</th><th>rows inserted</th><th>failures</th><th></th></tr></thead><tbody><tr><td class="num">1</td><td class="mono nw">2026-12-05 03:58:44</td><td class="num">23</td><td class="num">23</td><td class="num">12,214</td><td class="num">0</td><td class="nw">full backfill</td></tr><tr><td class="num">2</td><td class="mono nw">2026-12-05 04:10:59</td><td class="num">23</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="nw">re-run: nothing new</td></tr><tr><td class="num">3</td><td class="mono nw">2026-12-05 04:11:03</td><td class="num">23</td><td class="num">1</td><td class="num">532</td><td class="num">0</td><td class="nw">DCA426 removed, re-run</td></tr><tr><td class="num">4</td><td class="mono nw">2026-12-05 05:00:24</td><td class="num">23</td><td class="num">0</td><td class="num">0</td><td class="num">0</td><td class="nw"></td></tr><tr><td class="num">5</td><td class="mono nw">2026-12-05 05:00:29</td><td class="num">23</td><td class="num">1</td><td class="num">532</td><td class="num">0</td><td class="nw"></td></tr><tr><td class="num">6</td><td class="mono nw">2026-12-05 05:06:20</td><td class="num">23</td><td class="num">1</td><td class="num">532</td><td class="num">0</td><td class="nw"></td></tr></tbody></table>
     </section>
     <section>
       <h2>approvals by status</h2>
