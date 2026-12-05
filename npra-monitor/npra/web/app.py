@@ -1,0 +1,230 @@
+"""Read-only dashboard for the monitor: `python -m npra web`.
+
+Serves a small JSON API over the SQLite database plus a static single-page
+front end. The database is opened read-only per request, so the dashboard
+can stay open while the scheduled job writes.
+"""
+from __future__ import annotations
+
+import plistlib
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+
+from .. import db as dbmod
+from ..config import DATA_DIR, DB_PATH, SOURCE_URL
+
+STATIC = Path(__file__).parent / "static"
+LAUNCHD_PLIST = Path.home() / "Library/LaunchAgents/local.npra-monitor.plist"
+MYT = timezone(timedelta(hours=8))
+
+
+def _parse_ts(s: Optional[str]) -> Optional[datetime]:
+    if not s:
+        return None
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def _run_status(r: dict) -> str:
+    if r.get("error"):
+        return "crashed"
+    if r.get("finished_at") is None:
+        return "running"
+    if r.get("failures"):
+        return "failed"
+    return "ok"
+
+
+def _schedule(plist_path: Path, now: datetime) -> dict:
+    """Read the launchd job (if installed) and compute the next run."""
+    if not plist_path.exists():
+        return {"installed": False}
+    try:
+        with plist_path.open("rb") as fh:
+            interval = plistlib.load(fh).get("StartCalendarInterval", {})
+        hour, minute = int(interval["Hour"]), int(interval["Minute"])
+    except Exception:
+        return {"installed": True, "readable": False}
+    local = now.astimezone()
+    nxt = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if nxt <= local:
+        nxt += timedelta(days=1)
+    return {"installed": True, "readable": True, "time": f"{hour:02d}:{minute:02d}",
+            "next_run": nxt.astimezone(timezone.utc).isoformat(timespec="seconds")}
+
+
+def create_app(db_path: Path = DB_PATH, data_dir: Path = DATA_DIR,
+               plist_path: Path = LAUNCHD_PLIST, now=lambda: datetime.now(timezone.utc)) -> FastAPI:
+    app = FastAPI(title="NPRA monitor dashboard", docs_url="/api/docs", redoc_url=None)
+
+    @app.middleware("http")
+    async def no_stale_cache(request, call_next):
+        # Local tool: always revalidate, so code updates and fresh data show at once.
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    if db_path.exists():
+        dbmod.connect(db_path).close()  # apply migrations once, then read-only
+
+    def q(sql: str, *params) -> list:
+        if not db_path.exists():
+            raise HTTPException(503, "Database not found. Run `python -m npra run` first.")
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5)
+        conn.row_factory = sqlite3.Row
+        try:
+            return [dict(r) for r in conn.execute(sql, params)]
+        finally:
+            conn.close()
+
+    def runs_with_status(rows: list) -> list:
+        for r in rows:
+            r["status"] = _run_status(r)
+            s, f = _parse_ts(r["started_at"]), _parse_ts(r["finished_at"])
+            r["duration_s"] = round((f - s).total_seconds()) if s and f else None
+        return rows
+
+    # ---- summary ------------------------------------------------------------
+    @app.get("/api/summary")
+    def summary():
+        totals = q("""SELECT (SELECT COUNT(*) FROM documents WHERE status='ok') AS documents,
+                             (SELECT COUNT(*) FROM documents WHERE status='failed') AS failed_documents,
+                             (SELECT COUNT(*) FROM approvals) AS approvals,
+                             (SELECT COUNT(DISTINCT reg_no) FROM approvals) AS reg_nos,
+                             (SELECT COUNT(*) FROM runs) AS runs""")[0]
+        last_run = runs_with_status(q("SELECT * FROM runs ORDER BY id DESC LIMIT 1"))
+        latest_doc = q("""SELECT dca_no, meeting_date, row_count, processed_at FROM documents
+                          WHERE status='ok' ORDER BY dca_no DESC LIMIT 1""")
+        problems = q("""SELECT l.run_id, l.ts, l.level, l.message FROM run_logs l
+                        WHERE l.level IN ('WARNING', 'ERROR', 'CRITICAL')
+                        ORDER BY l.id DESC LIMIT 5""")
+        current = now()
+        last = last_run[0] if last_run else None
+        stale = bool(last and _parse_ts(last["started_at"]) < current - timedelta(hours=36))
+        if last is None:
+            health = "never_run"
+        elif last["status"] in ("crashed", "failed") or totals["failed_documents"]:
+            health = "attention"
+        elif stale:
+            health = "stale"
+        else:
+            health = "healthy"
+        return {"totals": totals, "last_run": last, "latest_document": latest_doc[0] if latest_doc else None,
+                "recent_problems": problems, "health": health, "schedule": _schedule(plist_path, current),
+                "source_url": SOURCE_URL, "now": current.isoformat(timespec="seconds")}
+
+    # ---- runs ---------------------------------------------------------------
+    @app.get("/api/runs")
+    def runs():
+        rows = q("""SELECT r.*, (SELECT COUNT(*) FROM run_logs l WHERE l.run_id = r.id
+                                  AND l.level IN ('WARNING','ERROR','CRITICAL')) AS problems,
+                               (SELECT COUNT(*) FROM run_logs l WHERE l.run_id = r.id) AS log_lines
+                    FROM runs r ORDER BY r.id DESC""")
+        return runs_with_status(rows)
+
+    @app.get("/api/runs/{run_id}")
+    def run_detail(run_id: int):
+        rows = runs_with_status(q("SELECT * FROM runs WHERE id = ?", run_id))
+        if not rows:
+            raise HTTPException(404, "Run not found")
+        docs = q("""SELECT dca_no, meeting_date, row_count, status, error, processed_at
+                    FROM documents WHERE run_id = ? ORDER BY dca_no""", run_id)
+        logs = q("SELECT * FROM run_logs WHERE run_id = ? ORDER BY id", run_id)
+        return {**rows[0], "documents": docs, "logs": logs}
+
+    # ---- documents ----------------------------------------------------------
+    @app.get("/api/documents")
+    def documents():
+        return q("""SELECT dca_no, label, url, meeting_date, row_count, status, error, processed_at,
+                           run_id, substr(sha256, 1, 12) AS sha_short
+                    FROM documents ORDER BY dca_no DESC""")
+
+    @app.get("/api/documents/{dca_no}")
+    def document_detail(dca_no: int):
+        rows = q("SELECT * FROM documents WHERE dca_no = ?", dca_no)
+        if not rows:
+            raise HTTPException(404, "Document not found")
+        d = rows[0]
+        d["pdf_available"] = bool(d["pdf_path"]) and (data_dir / d["pdf_path"]).is_file()
+        d["by_status"] = q("""SELECT status, COUNT(*) AS n FROM approvals WHERE dca_no = ?
+                              GROUP BY status ORDER BY n DESC""", dca_no)
+        d["by_category"] = q("""SELECT category, COUNT(*) AS n FROM approvals WHERE dca_no = ?
+                                GROUP BY category ORDER BY n DESC""", dca_no)
+        d["pages"] = q("SELECT MAX(page) AS pages FROM approvals WHERE dca_no = ?", dca_no)[0]["pages"]
+        return d
+
+    @app.get("/files/{dca_no}.pdf")
+    def pdf(dca_no: int):
+        rows = q("SELECT pdf_path FROM documents WHERE dca_no = ?", dca_no)
+        if not rows or not rows[0]["pdf_path"]:
+            raise HTTPException(404, "No stored PDF for this document")
+        path = (data_dir / rows[0]["pdf_path"]).resolve()
+        if data_dir.resolve() not in path.parents or not path.is_file():
+            raise HTTPException(404, "PDF file not found on disk")
+        return FileResponse(path, media_type="application/pdf")
+
+    # ---- approvals explorer -------------------------------------------------
+    @app.get("/api/approvals")
+    def approvals(q_: Optional[str] = Query(None, alias="q"), dca: Optional[int] = None,
+                  status: Optional[str] = None, category: Optional[str] = None,
+                  page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
+        where, params = [], []
+        if q_:
+            like = f"%{q_.strip()}%"
+            where.append("(reg_no LIKE ? OR product_name LIKE ? OR holder LIKE ? OR manufacturer LIKE ?)")
+            params += [like] * 4
+        if dca:
+            where.append("dca_no = ?"); params.append(dca)
+        if status:
+            where.append("status = ?"); params.append(status)
+        if category:
+            where.append("category = ?"); params.append(category)
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        total = q(f"SELECT COUNT(*) AS n FROM approvals {clause}", *params)[0]["n"]
+        rows = q(f"""SELECT * FROM approvals {clause} ORDER BY dca_no DESC, row_no
+                     LIMIT ? OFFSET ?""", *params, page_size, (page - 1) * page_size)
+        return {"total": total, "page": page, "page_size": page_size, "rows": rows}
+
+    @app.get("/api/facets")
+    def facets():
+        return {
+            "statuses": q("SELECT status AS value, COUNT(*) AS n FROM approvals GROUP BY status ORDER BY n DESC"),
+            "categories": q("SELECT category AS value, COUNT(*) AS n FROM approvals GROUP BY category ORDER BY value"),
+            "documents": q("SELECT dca_no AS value, meeting_date FROM documents WHERE status='ok' ORDER BY dca_no DESC"),
+        }
+
+    # ---- logs ---------------------------------------------------------------
+    @app.get("/api/logs")
+    def logs(level: Optional[str] = None, run_id: Optional[int] = None,
+             limit: int = Query(300, ge=1, le=2000)):
+        where, params = [], []
+        if level == "problems":
+            where.append("level IN ('WARNING', 'ERROR', 'CRITICAL')")
+        elif level:
+            where.append("level = ?"); params.append(level.upper())
+        if run_id:
+            where.append("run_id = ?"); params.append(run_id)
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        return q(f"SELECT * FROM run_logs {clause} ORDER BY id DESC LIMIT ?", *params, limit)
+
+    @app.get("/api/scheduler-log", response_class=PlainTextResponse)
+    def scheduler_log(lines: int = Query(200, ge=1, le=5000)):
+        """Tail of data/monitor.log: what launchd saw, including failures that
+        happen before Python starts (e.g. missing virtualenv)."""
+        path = data_dir / "monitor.log"
+        if not path.is_file():
+            return ""
+        with path.open("rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            fh.seek(max(0, size - 400_000))
+            text = fh.read().decode("utf-8", errors="replace")
+        return "\n".join(text.splitlines()[-lines:])
+
+    app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
+    return app

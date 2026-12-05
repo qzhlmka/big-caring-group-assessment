@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.pytest_cache/
+data/pdfs/
+data/*.sqlite3
+data/monitor.log
+data/launchd.err
