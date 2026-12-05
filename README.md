@@ -8,7 +8,7 @@ Both parts of the take-home, served as one site with a tab for each.
 |---|---|---|
 | **Part 1 · HealthLink** | "Book a Doctor Consultation": doctor list, booking form, my consultations. Angular 21 + FastAPI. Includes a doctor-side view (header switch), and red-flag triage that holds emergency-sounding bookings for a clinician to review. | [`healthlink/`](healthlink/) |
 | **Part 2 · NPRA Monitor** | Playwright + PDF parsing of NPRA's monthly approvals into SQLite, run daily, with a plain-language dashboard of products, monthly lists, checks and issues, a button to check for new lists on demand, and a human review step before each new list is used. | [`npra-monitor/`](npra-monitor/) |
-| **Notes** | Reflection, how the monitor is scheduled (daily, on macOS or Windows), and MyHealthAdvisor feedback. | [`SUBMISSION.md`](SUBMISSION.md) |
+| **Notes** | Short submission answers in [`SUBMISSION.md`](SUBMISSION.md); the full write-up (how each part works, human review, AI features, scheduling, tests) in the site's Notes tab. | [`NOTES.md`](NOTES.md) |
 
 ## Run it
 
@@ -54,7 +54,7 @@ pull requests, and on demand from the Actions tab, on a clean machine:
 
 | Job | What it runs |
 |---|---|
-| Python tests (3.9) and (3.12) | NPRA monitor tests (41) and HealthLink API tests (85). 3.9 is the oldest version supported; it runs on `ubuntu-22.04` because `ubuntu-latest` no longer provides it. |
+| Python tests (3.9) and (3.12) | NPRA monitor tests (41) and HealthLink API tests (86). 3.9 is the oldest version supported; it runs on `ubuntu-22.04` because `ubuntu-latest` no longer provides it. |
 | HealthLink frontend | Unit tests, then the production build with `--base-href /healthlink/`, as the combined site serves it. |
 
 The tests never call NPRA: extraction is exercised with a fake process, and the checks

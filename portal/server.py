@@ -3,7 +3,7 @@
     /             tab shell (Part 1, Part 2, Notes)
     /healthlink/  Part 1: HealthLink (Angular build + its FastAPI API at /healthlink/api)
     /npra/        Part 2: NPRA Monitor dashboard (read-only, over the SQLite database)
-    /notes        SUBMISSION.md, rendered in the Notes tab
+    /notes        NOTES.md (the full notes), rendered in the Notes tab
 
 Each part stays a self-contained project; this only mounts them side by side
 in one process so a reviewer runs one command and gets one URL.
@@ -60,11 +60,11 @@ def create_site() -> FastAPI:
     for prefix in ("healthlink", "npra"):
         site.add_api_route(f"/{prefix}", lambda p=prefix: RedirectResponse(f"/{p}/"), include_in_schema=False)
 
-    notes = ROOT / "SUBMISSION.md"
+    notes = ROOT / "NOTES.md"  # the full notes; SUBMISSION.md is the short version
 
     @site.get("/notes", response_class=PlainTextResponse)
     def notes_md():
-        return notes.read_text(encoding="utf-8") if notes.exists() else "SUBMISSION.md not found."
+        return notes.read_text(encoding="utf-8") if notes.exists() else "NOTES.md not found."
 
     healthlink = create_healthlink()  # with its AI features (see healthlink/backend/app/claude.py)
     if (HL_DIST / "index.html").exists():
