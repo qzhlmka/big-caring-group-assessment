@@ -38,7 +38,7 @@ def setup(tmp_path):
                  (run_id, db.now(), "DCA427 failed: missing row numbers: [4]"))
     conn.commit()
     (data / "monitor.log").write_text("line 1\nline 2\nline 3\n")
-    app = create_app(path, data, plist_path=tmp_path / "none.plist")
+    app = create_app(path, data, plist_path=tmp_path / "none.plist", windows_task=None)
     return TestClient(app), path, run_id
 
 
@@ -113,3 +113,49 @@ def test_crashed_run_keeps_traceback(tmp_path, monkeypatch):
     client = TestClient(create_app(path, tmp_path, plist_path=tmp_path / "none.plist"))
     assert client.get("/api/runs").json()[0]["status"] == "crashed"
     assert client.get("/api/summary").json()["health"] == "attention"
+
+
+# ---- the daily job: launchd on macOS, Task Scheduler on Windows -------------
+
+from npra.web.app import _schedule  # noqa: E402
+
+NOW = datetime(2026, 12, 5, 13, 0, tzinfo=timezone.utc)
+
+TASK_XML = """<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <CalendarTrigger>
+      <StartBoundary>2026-12-05T09:30:00+08:00</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay>
+    </CalendarTrigger>
+  </Triggers>
+</Task>"""
+
+
+def test_schedule_reads_launchd_plist(tmp_path):
+    import plistlib
+    plist = tmp_path / "job.plist"
+    plist.write_bytes(plistlib.dumps({"StartCalendarInterval": {"Hour": 12, "Minute": 0}}))
+    s = _schedule(plist, NOW, windows_task=lambda: TASK_XML)  # the plist wins on a Mac
+    assert s["installed"] and s["readable"] and s["time"] == "12:00" and s["next_run"]
+
+
+@pytest.mark.parametrize("boundary", ["2026-12-05T09:30:00", "2026-12-05T09:30:00+08:00",
+                                      "2026-12-05T01:30:00Z"])
+def test_schedule_reads_windows_task(tmp_path, boundary):
+    """Local, offset or UTC: shown as this computer's local time of day."""
+    xml = TASK_XML.replace("2026-12-05T09:30:00+08:00", boundary)
+    s = _schedule(tmp_path / "none.plist", NOW, windows_task=lambda: xml)
+    parsed = datetime.fromisoformat(boundary.replace("Z", "+00:00"))
+    local = parsed.astimezone() if parsed.tzinfo else parsed
+    assert s["installed"] and s["readable"] and s["next_run"]
+    assert s["time"] == f"{local.hour:02d}:{local.minute:02d}"
+
+
+def test_schedule_windows_task_missing_or_odd(tmp_path):
+    none = tmp_path / "none.plist"
+    assert _schedule(none, NOW, windows_task=lambda: None) == {"installed": False}
+    assert _schedule(none, NOW, windows_task=None) == {"installed": False}
+    weekly = TASK_XML.replace("<ScheduleByDay>", "<ScheduleByWeek>").replace("</ScheduleByDay>", "</ScheduleByWeek>")
+    assert _schedule(none, NOW, windows_task=lambda: weekly) == {"installed": True, "readable": False}

@@ -6,6 +6,10 @@
 #   scripts/schedule.sh status      # is it loaded? last exit code?
 #   scripts/schedule.sh uninstall   # remove it
 #
+# Set NPRA_PYTHON before "install" to use a Python other than .venv or ../.venv;
+# it is written into the job, since launchd doesn't see your shell's variables.
+# The Windows equivalent is scripts/schedule.ps1 (Task Scheduler).
+#
 # launchd rather than cron: on macOS, a job whose time passed while the Mac
 # was asleep runs once on wake. (Nothing runs while the Mac is shut down.)
 set -euo pipefail
@@ -32,7 +36,9 @@ case "${1:-}" in
   <key>WorkingDirectory</key><string>$REPO</string>
   <key>StartCalendarInterval</key>
   <dict><key>Hour</key><integer>$HOUR</integer><key>Minute</key><integer>$MINUTE</integer></dict>
-  <key>StandardErrorPath</key><string>$REPO/data/launchd.err</string>
+${NPRA_PYTHON:+  <key>EnvironmentVariables</key>
+  <dict><key>NPRA_PYTHON</key><string>$NPRA_PYTHON</string></dict>
+}  <key>StandardErrorPath</key><string>$REPO/data/launchd.err</string>
   <key>ProcessType</key><string>Background</string>
 </dict>
 </plist>
