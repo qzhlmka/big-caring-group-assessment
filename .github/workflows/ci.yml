@@ -15,11 +15,15 @@ concurrency:
 jobs:
   python:
     name: Python tests (${{ matrix.python }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.12"]   # 3.9 is the oldest supported (README); 3.12 is current
+        include:
+          # 3.9 is the oldest version the README supports (and what this was built on).
+          # ubuntu-latest no longer ships 3.9 builds, so that job uses 22.04.
+          - { python: "3.9", os: ubuntu-22.04 }
+          - { python: "3.12", os: ubuntu-latest }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
