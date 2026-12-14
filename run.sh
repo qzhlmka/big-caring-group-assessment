@@ -11,9 +11,30 @@ PORT="${PORT:-8080}"
 step() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 
 # 1. Python environment (shared by both backends)
+# Prefer a recent Python the packages have wheels for (3.14 may need a compiler);
+# the AI features need 3.10+, so plain python3 is only the fallback.
 if [ ! -x .venv/bin/python ]; then
-  step "Creating Python environment (.venv)"
-  python3 -m venv .venv
+  PY=""
+  for v in 3.13 3.12 3.11 3.10; do
+    for cand in "python$v" "/opt/homebrew/opt/python@$v/bin/python$v" "/usr/local/opt/python@$v/bin/python$v"; do
+      if command -v "$cand" >/dev/null 2>&1; then PY="$cand"; break 2; fi
+    done
+  done
+  if [ -z "$PY" ]; then
+    if ! command -v python3 >/dev/null 2>&1 \
+       || ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)'; then
+      echo "Python 3.9 or newer is needed (3.10+ for the AI features): https://www.python.org/downloads/" >&2
+      exit 1
+    fi
+    PY=python3
+  fi
+  step "Creating Python environment (.venv) with $PY ($("$PY" -c 'import platform; print(platform.python_version())'))"
+  "$PY" -m venv .venv
+fi
+if ! .venv/bin/python -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
+  printf '\n\033[33m%s\n%s\033[0m\n' \
+    "Note: .venv uses Python $(.venv/bin/python -c 'import platform; print(platform.python_version())'), so HealthLink's AI features will be off (they need 3.10+)." \
+    "To turn them on: install Python 3.12 (macOS: brew install python@3.12), then: rm -rf .venv && ./run.sh"
 fi
 if [ ! -f .venv/.installed ] || [ requirements.txt -nt .venv/.installed ] \
    || [ npra-monitor/requirements.txt -nt .venv/.installed ] \

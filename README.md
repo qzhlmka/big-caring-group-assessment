@@ -13,6 +13,10 @@ Both parts of the take-home, served as one site with a tab for each.
 ## Run it
 
 Needs Python 3.9+ (3.10+ for the AI features) and Node.js 20.19+ / 22.12+ / 24+.
+The scripts use the newest Python from 3.13 down to 3.10 they can find, and fall back to
+3.9 only if there is none, with a note that the AI features are off. To fix that later,
+install a newer Python (on macOS, `brew install python@3.12`), delete `.venv` and run the
+script again.
 
 On macOS or Linux:
 
